@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BirthdayController;
 use App\Http\Controllers\Api\BenmpController;
+use App\Http\Controllers\Api\BenmpFeedController;
 use App\Http\Controllers\Api\BishopController;
 use App\Http\Controllers\Api\BrandingController;
 use App\Http\Controllers\Api\DashboardController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Web\AttendanceCounterController;
 use App\Http\Controllers\Web\BenmpRegistrationController;
 use App\Http\Controllers\Web\CampRegistrationController;
 use App\Http\Controllers\Web\WelcomeFormController;
+use App\Http\Middleware\BenmpFeedToken;
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\InitializeLeaderScope;
 use Illuminate\Support\Facades\Route;
@@ -109,6 +111,14 @@ Route::middleware([
     // Public routes (no auth required)
     Route::post('/auth/login', [AuthController::class, 'login']);
     Route::get('/branding', [BrandingController::class, 'index']);
+
+    // BENMP feed for Poimen: server to server, read only, its own token (no
+    // user login), 30 calls a minute, counted before the token check so
+    // guessing is throttled too. See BenmpFeedController.
+    Route::prefix('benmp/feed')->middleware(['throttle:30,1', BenmpFeedToken::class])->group(function () {
+        Route::get('/', [BenmpFeedController::class, 'index']);
+        Route::get('ids', [BenmpFeedController::class, 'ids']);
+    });
 
     // Protected routes
     Route::middleware(['auth:sanctum', InitializeLeaderScope::class])->group(function () {
