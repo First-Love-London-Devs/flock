@@ -107,6 +107,13 @@ class BenmpFeedTest extends TestCase
         );
     }
 
+    public function test_feed_sends_the_forms_gathering_service_list(): void
+    {
+        Setting::set(Benmp::SERVICES_KEY, ['Go Church Antwerp', 'Ghent', 'Zurich'], 'json');
+
+        $this->feed()->assertOk()->assertJsonPath('gathering_services', ['Go Church Antwerp', 'Ghent', 'Zurich']);
+    }
+
     public function test_cursor_pages_through_new_entries(): void
     {
         $ids = collect(['A', 'B', 'C'])->map(fn ($n) => $this->registration($n)->id);
