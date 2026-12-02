@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BirthdayController;
+use App\Http\Controllers\Api\BenmpController;
 use App\Http\Controllers\Api\BishopController;
 use App\Http\Controllers\Api\BrandingController;
 use App\Http\Controllers\Api\DashboardController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Api\PushNotificationController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\UnderstandingCampaignController;
 use App\Http\Controllers\Web\AttendanceCounterController;
+use App\Http\Controllers\Web\BenmpRegistrationController;
 use App\Http\Controllers\Web\CampRegistrationController;
 use App\Http\Controllers\Web\WelcomeFormController;
 use App\Http\Middleware\CheckRole;
@@ -88,6 +90,16 @@ Route::middleware([
     Route::post('/camp/register', [CampRegistrationController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('camp.store');
+
+    // Public BENMP Partner Registration (off until benmp:enable), no login.
+    Route::get('/benmp', [BenmpRegistrationController::class, 'show'])->name('benmp.form');
+    Route::post('/benmp', [BenmpRegistrationController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('benmp.store');
+    // The app's CSV download: a short-lived link signed by /api/v1/benmp/export-link.
+    Route::get('/benmp/export', [BenmpRegistrationController::class, 'export'])
+        ->middleware('throttle:20,1')
+        ->name('benmp.export');
 });
 
 Route::middleware([
@@ -210,6 +222,12 @@ Route::middleware([
 
             // Which Bacentas have submitted this week.
             Route::get('submissions', [AdminController::class, 'submissions']);
+        });
+
+        // BENMP partner registrations, read only (BENMP Admin and Super Admin).
+        Route::prefix('benmp')->middleware([CheckRole::class.':benmp-admin,super-admin'])->group(function () {
+            Route::get('responses', [BenmpController::class, 'index']);
+            Route::get('export-link', [BenmpController::class, 'exportLink'])->middleware('throttle:20,1');
         });
 
         Route::prefix('understanding-campaigns')->middleware([CheckRole::class.':understanding-campaign'])->group(function () {
