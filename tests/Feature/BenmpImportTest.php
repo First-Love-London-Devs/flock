@@ -74,6 +74,11 @@ class BenmpImportTest extends TestCase
 
         $this->assertSame(1, $r['inserted']);
         $this->assertSame('a', $r['duplicate_in_file'][0]['same_as']);
+
+        $again = BenmpImport::run([$this->row('a'), $this->row('b', ['submitted_at' => '2026-11-28 19:57:05'])], [], 'UTC', false);
+        $this->assertSame(0, $again['inserted']);
+        $this->assertCount(1, $again['duplicate_in_file']);
+        $this->assertDatabaseCount('benmp_registrations', 1);
     }
 
     public function test_unknown_campus_is_reported_not_guessed(): void
