@@ -15,7 +15,9 @@ use Illuminate\Http\Request;
  *
  * index: registrations with an id above ?after_id, oldest first, at most
  * ?limit (default and max 200), with the cursor for the next call. Only the
- * fields Poimen shows; nothing else about the tenant leaves Flock.
+ * fields Poimen shows, plus the form's list of gathering services (so
+ * Poimen can list every one, empty ones too); nothing else about the
+ * tenant leaves Flock.
  *
  * ids: every current registration id and nothing else, so Poimen can drop
  * copies of entries deleted here.
@@ -53,6 +55,7 @@ class BenmpFeedController extends Controller
 
         return $this->noStore(response()->json([
             'region' => Benmp::region(),
+            'gathering_services' => Benmp::gatheringServices(),
             'data' => $rows->map(fn (BenmpRegistration $r) => [
                 'id' => $r->id,
                 'gathering_service' => $r->gathering_service,
