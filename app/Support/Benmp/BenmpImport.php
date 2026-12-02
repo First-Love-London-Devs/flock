@@ -22,9 +22,9 @@ use Illuminate\Support\Facades\DB;
  *    monthly_amount, and the typed text in amount_as_typed when it is more
  *    than that number ("30FR");
  *  - partner_status stays empty (the earlier form never asked);
- *  - a ref already in the table is skipped, so a re-run adds nothing;
  *  - a row identical to an earlier row in the same file (name, phones,
- *    amount, campus, mode) is imported once;
+ *    amount, campus, mode) is imported once, on every run;
+ *  - a ref already in the table is skipped, so a re-run adds nothing;
  *  - a row whose phone (last 9 digits) and first name match a registration
  *    already there is skipped as already registered;
  *  - written with the query builder in one transaction: no model events,
@@ -97,12 +97,6 @@ class BenmpImport
                 continue;
             }
 
-            if (isset($refs[$ref])) {
-                $report['already_imported'][] = $line;
-
-                continue;
-            }
-
             $service = $aliasLower[mb_strtolower($campus)] ?? $byLower[mb_strtolower($campus)] ?? null;
             if ($service === null || ! in_array($service, $services, true)) {
                 $report['unmatched_campus'][] = $line;
@@ -117,6 +111,14 @@ class BenmpImport
                 continue;
             }
             $seen[$key] = $ref;
+
+            // After the duplicate check, so a re-run still drops the second
+            // copy of a response whose first copy was imported last time.
+            if (isset($refs[$ref])) {
+                $report['already_imported'][] = $line;
+
+                continue;
+            }
 
             $match = $existing->first(fn ($r) => $r->import_ref === null
                 && self::firstName($r->full_name) === self::firstName($name)
