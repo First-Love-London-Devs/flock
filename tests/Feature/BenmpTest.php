@@ -194,6 +194,32 @@ class BenmpTest extends TestCase
         $this->assertSame([], BenmpResponses::build('nobody here')['groups']);
     }
 
+    public function test_imported_rows_with_no_partner_answer_count_in_all(): void
+    {
+        $this->registration(['full_name' => 'Ama Owusu', 'partner_status' => 'new']);
+        $this->registration(['full_name' => 'Kofi Mensah', 'partner_status' => 'existing']);
+        $this->registration(['full_name' => 'Imported Ivy', 'partner_status' => null, 'gathering_service' => 'Antwerp']);
+
+        $all = BenmpResponses::build();
+        $this->assertSame(3, $all['total']);
+        $this->assertSame(['all' => 3, 'existing' => 1, 'new' => 1], $all['partner_counts']);
+        $this->assertSame($all['total'], $all['partner_counts']['all'], 'All chip equals the listed total');
+
+        $new = BenmpResponses::build(null, 'new');
+        $this->assertSame(1, $new['total']);
+        $this->assertSame(['all' => 3, 'existing' => 1, 'new' => 1], $new['partner_counts']);
+        $this->assertSame(1, BenmpResponses::build(null, 'existing')['total']);
+
+        $search = BenmpResponses::build('imported ivy');
+        $this->assertSame(1, $search['total']);
+        $this->assertSame(['all' => 1, 'existing' => 0, 'new' => 0], $search['partner_counts']);
+
+        $this->actingAs(User::factory()->create(['scope_group_id' => null]));
+        $this->get('/admin/benmp-registrations')->assertOk()
+            ->assertSee('Imported Ivy')
+            ->assertSeeInOrder(['All', '(3)', '(1)', '(1)']);
+    }
+
     public function test_csv_has_one_row_per_registration_and_safe_cells(): void
     {
         Carbon::setTestNow('2026-12-06 10:00:00');
