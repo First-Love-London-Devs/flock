@@ -30,7 +30,7 @@ class BenmpFeedController extends Controller
 
     private const FIELDS = [
         'id', 'gathering_service', 'full_name', 'partner_status', 'telephone_number',
-        'whatsapp_number', 'monthly_amount', 'mode_of_payment', 'created_at',
+        'whatsapp_number', 'monthly_amount', 'amount_as_typed', 'mode_of_payment', 'created_at',
     ];
 
     public function index(Request $request): JsonResponse
