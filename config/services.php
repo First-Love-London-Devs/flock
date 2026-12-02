@@ -31,4 +31,15 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+     * BENMP feed for Poimen: a read-only, server-to-server pull of this
+     * tenant's BENMP registrations (see BenmpFeedController). Off unless the
+     * token is set. The token lives only in the env on Flock and Poimen.
+     * BENMP_FEED_TENANT pins it to one tenant id (go-church in live).
+     */
+    'benmp_feed' => [
+        'token' => env('BENMP_FEED_TOKEN'),
+        'tenant' => env('BENMP_FEED_TENANT'),
+    ],
+
 ];
