@@ -41,7 +41,9 @@ class BenmpResponses
         }
         $order = array_map('mb_strtolower', $services);
 
-        $counts = ['existing' => 0, 'new' => 0];
+        // 'all' counts every matching row, including imported ones with no
+        // partner answer, so the All chip always equals the full list.
+        $counts = ['all' => 0, 'existing' => 0, 'new' => 0];
         $total = 0;
 
         $rows = BenmpRegistration::query()->orderByDesc('created_at')->orderByDesc('id')->get();
@@ -54,7 +56,8 @@ class BenmpResponses
                 continue;
             }
 
-            if (isset($counts[$row->partner_status])) {
+            $counts['all']++;
+            if (in_array($row->partner_status, ['existing', 'new'], true)) {
                 $counts[$row->partner_status]++;
             }
             if ($partner !== 'all' && $row->partner_status !== $partner) {
@@ -101,11 +104,7 @@ class BenmpResponses
             'region' => Benmp::region(),
             'asks_gathering_service' => $asks,
             'total' => $total,
-            'partner_counts' => [
-                'all' => $counts['existing'] + $counts['new'],
-                'existing' => $counts['existing'],
-                'new' => $counts['new'],
-            ],
+            'partner_counts' => $counts,
             'partner' => $partner,
             'search' => $search['raw'] ?? '',
             'timezone' => $timezone,
