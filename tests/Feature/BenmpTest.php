@@ -106,6 +106,7 @@ class BenmpTest extends TestCase
             ->assertSeeInOrder(self::SERVICES)
             ->assertSee('value="Bank"', false)
             ->assertSee('value="Cash"', false)
+            ->assertSeeInOrder(['Mode of payment', 'Paying by bank? Please set up your monthly standing order before you register.', 'id="benmp-submit">Register'], false)
             ->assertDontSee('MoMo')
             ->assertDontSee('£');
     }

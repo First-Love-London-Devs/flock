@@ -75,6 +75,7 @@
         .bf-choice:has(input:checked) { background:var(--ink); border-color:var(--ink); color:#fff; }
         .bf-tick { display:none; width:18px; height:18px; border-radius:50%; background:var(--gold); align-items:center; justify-content:center; flex:none; }
         .bf-choice:has(input:checked) .bf-tick { display:inline-flex; }
+        .bf-note { color:var(--ink); font-size:14px; font-weight:600; line-height:1.45; margin:0 0 14px; }
         .bf-btn { width:100%; height:58px; border:0; border-radius:14px; background:var(--gold); color:var(--ink); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:21px; letter-spacing:.1em; text-transform:uppercase; display:flex; align-items:center; justify-content:center; gap:10px; margin:6px 0; box-shadow:0 6px 0 var(--gold-deep); cursor:pointer; transition:transform .08s, box-shadow .08s; }
         .bf-btn:active:not(:disabled) { transform:translateY(3px); box-shadow:0 3px 0 var(--gold-deep); }
         .bf-btn:focus-visible { outline:3px solid #fff; outline-offset:3px; }
@@ -220,6 +221,8 @@
                             </div>
                             @error('mode_of_payment')<p class="bf-msg">{{ $message }}</p>@enderror
                         </fieldset>
+
+                        <p class="bf-note">Paying by bank? Please set up your monthly standing order before you register.</p>
 
                         <button type="submit" class="bf-btn" id="benmp-submit">Register</button>
                     </form>
