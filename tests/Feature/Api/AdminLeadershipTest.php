@@ -244,7 +244,7 @@ class AdminLeadershipTest extends TestCase
             ->deleteJson("/api/v1/admin/members/{$member->id}/leadership/{$roleId}")
             ->assertOk();
 
-        $this->assertDatabaseMissing('leader_roles', ['id' => $roleId]);
+        $this->assertSoftDeleted('leader_roles', ['id' => $roleId]);
     }
 
     // ─── Reading ──────────────────────────────────────────────────────────────
@@ -281,7 +281,7 @@ class AdminLeadershipTest extends TestCase
             ->deleteJson("/api/v1/admin/members/{$member->id}/leadership/{$roleId}")
             ->assertOk();
 
-        $this->assertDatabaseMissing('leader_roles', ['id' => $roleId]);
+        $this->assertSoftDeleted('leader_roles', ['id' => $roleId]);
     }
 
     public function test_cannot_remove_a_role_above_the_grantable_set(): void

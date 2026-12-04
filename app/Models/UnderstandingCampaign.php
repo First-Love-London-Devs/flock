@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UnderstandingCampaign extends Model
 {
+    use Trashable;
+
     protected $fillable = [
         'stream_id',
         'attended_on',

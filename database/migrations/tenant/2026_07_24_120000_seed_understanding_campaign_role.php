@@ -7,7 +7,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        RoleDefinition::firstOrCreate(
+        RoleDefinition::withTrashed()->firstOrCreate(
             ['slug' => 'understanding-campaign'],
             [
                 'name' => 'Understanding Campaign',
@@ -20,6 +20,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        RoleDefinition::where('slug', 'understanding-campaign')->delete();
+        RoleDefinition::withTrashed()->where('slug', 'understanding-campaign')->forceDelete();
     }
 };

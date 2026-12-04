@@ -14,7 +14,7 @@ class SubmitAttendanceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'group_id' => 'required|exists:groups,id',
+            'group_id' => 'required|exists:groups,id,deleted_at,NULL',
             'date' => 'required|date',
             'attendances' => 'required|array|min:1',
             'attendances.*.member_id' => 'required|exists:members,id',

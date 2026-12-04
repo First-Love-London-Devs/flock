@@ -16,7 +16,7 @@ class StoreMemberRequest extends FormRequest
         return [
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'nullable|email|unique:members,email',
+            'email' => 'nullable|email|unique:members,email,NULL,id,deleted_at,NULL',
             'phone_number' => 'nullable|string|max:50',
             'date_of_birth' => 'nullable|date',
             'gender' => 'nullable|in:male,female,other',

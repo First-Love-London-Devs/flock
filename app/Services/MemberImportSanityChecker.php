@@ -178,8 +178,7 @@ class MemberImportSanityChecker
             $map[$key] = array_key_exists($key, $map) ? ($map[$key] && $trashed) : $trashed;
         };
 
-        // withTrashed(): the unique email index counts soft-deleted rows, so the
-        // importer matches (and restores) them rather than crashing on INSERT.
+        // withTrashed(): the importer matches deleted members and restores them.
         Member::withTrashed()
             ->select(['first_name', 'last_name', 'email', 'phone_number', 'deleted_at'])
             ->cursor()

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AttendanceSchedule extends Model
 {
+    use Trashable;
+
     protected $fillable = [
         'stream_group_id', 'role_definition_id', 'day_of_week',
         'start_time', 'end_time', 'is_active',
@@ -30,5 +33,10 @@ class AttendanceSchedule extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function restoreProblem(): ?string
+    {
+        return $this->roleDefinition()->exists() ? null : 'Restore the role type it notifies first.';
     }
 }

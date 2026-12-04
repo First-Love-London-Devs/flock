@@ -54,7 +54,7 @@ class NonMemberController extends Controller
             'phone_number' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:255',
             'gender' => 'nullable|in:male,female,other',
-            'group_id' => 'nullable|exists:groups,id',
+            'group_id' => 'nullable|exists:groups,id,deleted_at,NULL',
             'notes' => 'nullable|string',
         ]);
 
@@ -96,7 +96,7 @@ class NonMemberController extends Controller
             'phone_number' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:255',
             'gender' => 'nullable|in:male,female,other',
-            'group_id' => 'nullable|exists:groups,id',
+            'group_id' => 'nullable|exists:groups,id,deleted_at,NULL',
             'notes' => 'nullable|string',
         ]);
 

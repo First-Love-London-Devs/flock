@@ -15,7 +15,7 @@ class PushNotificationController extends Controller
         $request->validate([
             'token' => 'required|string',
             'device_type' => 'nullable|string|in:ios,android',
-            'leader_id' => 'nullable|exists:leaders,id',
+            'leader_id' => 'nullable|exists:leaders,id,deleted_at,NULL',
         ]);
 
         $pushToken = PushToken::updateOrCreate(
@@ -56,8 +56,8 @@ class PushNotificationController extends Controller
         $request->validate([
             'title' => 'required|string|max:255',
             'body' => 'required|string',
-            'leader_id' => 'nullable|exists:leaders,id',
-            'group_id' => 'nullable|exists:groups,id',
+            'leader_id' => 'nullable|exists:leaders,id,deleted_at,NULL',
+            'group_id' => 'nullable|exists:groups,id,deleted_at,NULL',
             'role_slug' => 'nullable|string',
         ]);
 

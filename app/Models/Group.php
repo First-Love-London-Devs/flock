@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\LogOptions;
@@ -15,7 +15,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class Group extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use HasFactory, Trashable, LogsActivity;
 
     protected $fillable = [
         'name', 'group_type_id', 'parent_id', 'leader_id', 'description',
@@ -167,5 +167,16 @@ class Group extends Model
     public function getTotalMembersCountAttribute(): int
     {
         return Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $this->allGroupIds()))->count();
+    }
+
+    public function restoreProblem(): ?string
+    {
+        if (! $this->groupType()->exists()) {
+            return 'Restore its group type first.';
+        }
+
+        $parent = $this->parent()->onlyTrashed()->first();
+
+        return $parent ? "{$parent->name}, the group above it, is deleted too. Restore that first." : null;
     }
 }

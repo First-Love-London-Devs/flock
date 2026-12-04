@@ -164,8 +164,7 @@ class ChurchStructureAdminTest extends TestCase
 
     public function test_a_non_member_can_be_made_a_member_with_their_attendance(): void
     {
-        $taken = Member::factory()->create(['email' => 'same@example.test']);
-        $taken->delete();
+        Member::factory()->create(['email' => 'same@example.test']);
         $visitor = NonMember::create(['first_name' => 'Vic', 'last_name' => 'Visitor',
             'email' => 'same@example.test', 'group_id' => $this->oerlikon->id]);
         $summary = AttendanceSummary::create([

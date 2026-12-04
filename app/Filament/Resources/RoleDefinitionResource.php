@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Filament\Resources\RoleDefinitionResource\Pages;
 use App\Models\RoleDefinition;
 use Filament\Forms;
+use Illuminate\Validation\Rules\Unique;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -37,7 +38,7 @@ class RoleDefinitionResource extends Resource
                     ->required(),
                 Forms\Components\TextInput::make('slug')
                     ->required()
-                    ->unique(ignoreRecord: true),
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->withoutTrashed()),
                 Forms\Components\Textarea::make('description')
                     ->columnSpanFull(),
                 Forms\Components\TextInput::make('permission_level')
@@ -70,6 +71,7 @@ class RoleDefinitionResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make(),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (RoleDefinition $record) => ! $record->inUse())
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make(),

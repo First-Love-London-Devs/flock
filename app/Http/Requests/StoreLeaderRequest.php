@@ -14,8 +14,8 @@ class StoreLeaderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'member_id' => 'required|exists:members,id|unique:leaders,member_id',
-            'username' => 'required|string|max:255|unique:leaders,username',
+            'member_id' => 'required|exists:members,id,deleted_at,NULL|unique:leaders,member_id,NULL,id,deleted_at,NULL',
+            'username' => 'required|string|max:255|unique:leaders,username,NULL,id,deleted_at,NULL',
             'password' => 'required|string|min:8',
         ];
     }

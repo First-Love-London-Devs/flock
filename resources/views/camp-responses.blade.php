@@ -140,7 +140,7 @@
                             <td class="notes">{{ $r->notes ?: '' }}@if(!$r->notes)<span class="muted">—</span>@endif</td>
                             <td>
                                 <form method="POST" action="/camp/responses/{{ $key }}/delete/{{ $r->id }}"
-                                      onsubmit="return confirm(@js('Remove '.$r->full_name.' from the registrations? This cannot be undone.'))">
+                                      onsubmit="return confirm(@js('Remove '.$r->full_name.' from the registrations? An admin can restore it in Flock.'))">
                                     @csrf
                                     <input type="hidden" name="back" value="{{ $query ? '?'.http_build_query($query) : '' }}">
                                     <button type="submit" class="btn btn-del">Delete</button>

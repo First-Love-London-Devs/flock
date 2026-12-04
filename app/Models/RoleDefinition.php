@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class RoleDefinition extends Model
 {
-    use HasFactory;
+    use HasFactory, Trashable;
 
     protected $fillable = [
         'name', 'slug', 'description', 'permission_level',
@@ -59,5 +60,22 @@ class RoleDefinition extends Model
     public function isGroupless(): bool
     {
         return in_array($this->slug, self::GROUPLESS_SLUGS, true);
+    }
+
+    public const IN_USE = "Leaders or reminders still use this role, so it can't be deleted.";
+
+    protected static function booted(): void
+    {
+        static::deleting(fn (self $type) => $type->inUse() ? false : null);
+    }
+
+    public function inUse(): bool
+    {
+        return $this->leaderRoles()->exists() || AttendanceSchedule::where('role_definition_id', $this->id)->exists();
+    }
+
+    public function restoreProblem(): ?string
+    {
+        return static::where('slug', $this->slug)->exists() ? 'Another one now uses the same slug. Change that first.' : null;
     }
 }

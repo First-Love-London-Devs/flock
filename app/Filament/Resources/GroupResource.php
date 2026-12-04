@@ -81,6 +81,12 @@ class GroupResource extends Resource
                     ->label('Leader')
                     ->options(fn (?Group $record) => static::leaderOptions($record))
                     ->in(fn (Forms\Components\Select $component) => array_keys($component->getOptions()))
+                    // A deleted leader would show as a bare number and block saving.
+                    ->afterStateHydrated(function (Forms\Components\Select $component, $state) {
+                        if ($state && ! Leader::whereKey($state)->exists()) {
+                            $component->state(null);
+                        }
+                    })
                     ->nullable()
                     ->searchable(),
                 Forms\Components\Textarea::make('description')

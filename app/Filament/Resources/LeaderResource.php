@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use App\Filament\Resources\LeaderResource\Pages;
 use App\Models\Leader;
 use Filament\Forms;
+use Illuminate\Validation\Rules\Unique;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -91,7 +92,7 @@ class LeaderResource extends Resource
                     ->searchable(),
                 Forms\Components\TextInput::make('username')
                     ->required()
-                    ->unique(ignoreRecord: true),
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->withoutTrashed()),
                 Forms\Components\TextInput::make('password')
                     ->password()
                     ->required(fn (string $operation): bool => $operation === 'create')
