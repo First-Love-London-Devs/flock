@@ -97,7 +97,10 @@ class BirthdayNotificationService
         // Get groups this leader manages
         $groupIds = Group::where('leader_id', $leaderId)->pluck('id');
         $roleGroupIds = $leader->leaderRoles()->where('is_active', true)->pluck('group_id')->filter();
-        $allGroupIds = $groupIds->merge($roleGroupIds)->unique();
+        // Everyone beneath them too: a governor's people are mostly in bacentas.
+        $allGroupIds = Group::findMany($groupIds->merge($roleGroupIds)->unique())
+            ->flatMap(fn (Group $group) => $group->allGroupIds())
+            ->unique();
 
         // Get members in those groups
         $memberIds = \Illuminate\Support\Facades\DB::table('group_member')

@@ -87,6 +87,72 @@ class NonMemberResource extends Resource
             ]);
     }
 
+    public static function promoteToMember(NonMember $nonMember): Member
+    {
+        return DB::transaction(function () use ($nonMember) {
+            // Emails are unique across members, deleted ones included.
+            $emailTaken = $nonMember->email && Member::withTrashed()->where('email', $nonMember->email)->exists();
+
+            $member = Member::create([
+                'first_name' => $nonMember->first_name,
+                'last_name' => $nonMember->last_name,
+                'phone_number' => $nonMember->phone_number,
+                'email' => $emailTaken ? null : $nonMember->email,
+                'gender' => $nonMember->gender,
+                'notes' => $nonMember->notes,
+                'member_type' => 'member',
+                'member_since' => now(),
+                'is_active' => true,
+            ]);
+
+            if ($nonMember->group_id) {
+                $member->groups()->attach($nonMember->group_id, ['joined_at' => now()->toDateString(), 'is_primary' => true]);
+            }
+
+            static::moveInto($nonMember, $member);
+
+            return $member;
+        });
+    }
+
+    /**
+     * Hand a non-member's attendance to a member and delete the non-member.
+     *
+     * @return array{int, int} rows moved, and rows skipped because the member already had one
+     */
+    public static function moveInto(NonMember $nonMember, Member $member): array
+    {
+        return DB::transaction(function () use ($nonMember, $member) {
+            $migrated = $skipped = 0;
+
+            foreach ($nonMember->attendances as $nma) {
+                $exists = Attendance::where('member_id', $member->id)
+                    ->where('attendance_summary_id', $nma->attendance_summary_id)
+                    ->exists();
+
+                if ($exists) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                Attendance::create([
+                    'attendance_summary_id' => $nma->attendance_summary_id,
+                    'member_id' => $member->id,
+                    'attended' => $nma->attended,
+                    'is_first_timer' => $nma->is_first_timer,
+                    'is_new_convert' => $nma->is_new_convert,
+                    'is_visitor' => false,
+                ]);
+                $migrated++;
+            }
+
+            $nonMember->delete();
+
+            return [$migrated, $skipped];
+        });
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -120,6 +186,25 @@ class NonMemberResource extends Resource
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
+                Tables\Actions\Action::make('makeMember')
+                    ->label('Make a Member')
+                    ->icon('heroicon-o-user-plus')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (NonMember $record) => "Make {$record->full_name} a member")
+                    ->modalDescription('They join the same group as a member and keep their past attendance. If they are already on the Members list, use Merge into Member instead.')
+                    ->modalSubmitActionLabel('Make a member')
+                    ->action(function (NonMember $record) {
+                        $member = static::promoteToMember($record);
+
+                        Notification::make()
+                            ->title("{$member->full_name} is now a member")
+                            ->body($record->email && ! $member->email
+                                ? 'Their email was left off because another member already has it.'
+                                : null)
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\Action::make('mergeIntoMember')
                     ->label('Merge into Member')
                     ->icon('heroicon-o-arrow-path-rounded-square')
@@ -129,46 +214,21 @@ class NonMemberResource extends Resource
                     ->form([
                         Forms\Components\Select::make('member_id')
                             ->label('Merge into')
-                            ->options(fn () => Member::query()
+                            ->options(fn () => MemberResource::getEloquentQuery()
                                 ->orderBy('first_name')
                                 ->get()
                                 ->mapWithKeys(fn (Member $m) => [
                                     $m->id => trim("{$m->first_name} {$m->last_name}") . ($m->email ? " ({$m->email})" : ''),
                                 ])
                                 ->all())
+                            ->in(fn (Forms\Components\Select $component) => array_keys($component->getOptions()))
                             ->searchable()
                             ->required(),
                     ])
                     ->action(function (NonMember $record, array $data) {
-                        $member = Member::findOrFail($data['member_id']);
+                        $member = MemberResource::getEloquentQuery()->findOrFail($data['member_id']);
 
-                        $migrated = 0;
-                        $skipped = 0;
-
-                        DB::transaction(function () use ($record, $member, &$migrated, &$skipped) {
-                            foreach ($record->attendances as $nma) {
-                                $exists = Attendance::where('member_id', $member->id)
-                                    ->where('attendance_summary_id', $nma->attendance_summary_id)
-                                    ->exists();
-
-                                if ($exists) {
-                                    $skipped++;
-                                    continue;
-                                }
-
-                                Attendance::create([
-                                    'attendance_summary_id' => $nma->attendance_summary_id,
-                                    'member_id' => $member->id,
-                                    'attended' => $nma->attended,
-                                    'is_first_timer' => $nma->is_first_timer,
-                                    'is_new_convert' => $nma->is_new_convert,
-                                    'is_visitor' => false,
-                                ]);
-                                $migrated++;
-                            }
-
-                            $record->delete();
-                        });
+                        [$migrated, $skipped] = static::moveInto($record, $member);
 
                         Notification::make()
                             ->title("Merged into {$member->full_name}")

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 use App\Filament\Resources\GroupResource\Pages;
 use App\Models\Group;
+use App\Models\Leader;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -42,16 +43,19 @@ class GroupResource extends Resource
         return $ids === null ? $query : $query->whereIn('groups.id', $ids);
     }
 
-    /** Leaders offered as a group's leader, confined the same way. */
-    public static function confineLeaderOptions(Builder $query): Builder
+    /**
+     * Leaders offered as a group's leader: the ones on the Leaders page, plus
+     * whoever leads the group already. Without that last part a leader the
+     * page cannot place shows on the form as a bare number.
+     */
+    public static function leaderOptions(?Group $record): array
     {
-        $ids = User::currentScopeIds();
-
-        return $ids === null ? $query : $query->where(
-            fn ($q) => $q
-                ->whereHas('leaderRoles', fn ($r) => $r->whereIn('group_id', $ids))
-                ->orWhereDoesntHave('leaderRoles'),
-        );
+        return LeaderResource::getEloquentQuery()->with('member')->get()
+            ->when($record?->leader, fn ($leaders, Leader $current) => $leaders->push($current))
+            ->unique('id')
+            ->mapWithKeys(fn (Leader $leader) => [$leader->id => LeaderRoleResource::leaderName($leader)])
+            ->sort()
+            ->all();
     }
 
     protected static ?string $model = Group::class;
@@ -74,7 +78,9 @@ class GroupResource extends Resource
                     ->nullable()
                     ->searchable(),
                 Forms\Components\Select::make('leader_id')
-                    ->relationship('leader', 'username', fn (Builder $query) => static::confineLeaderOptions($query))
+                    ->label('Leader')
+                    ->options(fn (?Group $record) => static::leaderOptions($record))
+                    ->in(fn (Forms\Components\Select $component) => array_keys($component->getOptions()))
                     ->nullable()
                     ->searchable(),
                 Forms\Components\Textarea::make('description')
@@ -116,6 +122,11 @@ class GroupResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('group_type_id')
                     ->relationship('groupType', 'name'),
+                Tables\Filters\SelectFilter::make('parent_id')
+                    ->label('Parent')
+                    ->options(fn () => static::confineOptions(Group::query())
+                        ->whereHas('children')->orderBy('name')->pluck('name', 'id'))
+                    ->searchable(),
                 Tables\Filters\TernaryFilter::make('is_active'),
             ])
             ->actions([
