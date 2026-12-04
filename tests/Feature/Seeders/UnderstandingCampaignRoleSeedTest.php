@@ -42,7 +42,7 @@ class UnderstandingCampaignRoleSeedTest extends TestCase
     {
         $migration = require database_path('migrations/tenant/2026_07_24_120000_seed_understanding_campaign_role.php');
 
-        RoleDefinition::where('slug', 'understanding-campaign')->delete();
+        RoleDefinition::where('slug', 'understanding-campaign')->forceDelete();
 
         $migration->up();
         $migration->up();
