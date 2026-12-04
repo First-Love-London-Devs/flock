@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Model;
 
 class CampRegistration extends Model
 {
+    use Trashable;
+
     protected $fillable = [
         'full_name',
         'phone_number',

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AttendanceSummary extends Model
 {
-    use HasFactory;
+    use HasFactory, Trashable;
 
     protected $fillable = [
         'group_id', 'date', 'total_attendance', 'visitor_count',
@@ -73,5 +74,12 @@ class AttendanceSummary extends Model
     public function scopeForGroup($query, int $groupId)
     {
         return $query->where('group_id', $groupId);
+    }
+
+    public function restoreProblem(): ?string
+    {
+        $taken = static::where('group_id', $this->group_id)->whereDate('date', $this->date)->exists();
+
+        return $taken ? 'There is already attendance for this group on that date. Delete that one first.' : null;
     }
 }

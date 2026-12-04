@@ -2,18 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 class Member extends Model
 {
-    use HasFactory, LogsActivity, SoftDeletes;
+    use HasFactory, LogsActivity, Trashable;
 
     public const MEMBER_TYPES = [
         'member' => 'Member',
@@ -128,5 +128,18 @@ class Member extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    /** Their login and roles go with them. */
+    protected function deletedTogether(): array
+    {
+        return [$this->hasMany(Leader::class)];
+    }
+
+    public function restoreProblem(): ?string
+    {
+        $taken = $this->email ? static::where('email', $this->email)->first() : null;
+
+        return $taken ? "{$taken->full_name} now has the same email. Change theirs first." : null;
     }
 }

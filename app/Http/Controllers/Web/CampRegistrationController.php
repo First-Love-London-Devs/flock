@@ -133,7 +133,8 @@ class CampRegistrationController extends Controller
 
     public static function revokeShareKey(): void
     {
-        Setting::where('key', self::SHARE_KEY)->delete();
+        // For good: restoring it would bring a withdrawn link back to life.
+        Setting::where('key', self::SHARE_KEY)->forceDelete();
         Setting::clearCache();
     }
 
@@ -219,8 +220,8 @@ class CampRegistrationController extends Controller
     /**
      * Remove one registration from the organisers' page (asked for by the
      * camp organisers, who need to clear out entries without a Flock login).
-     * Same gates as the page. There is no undo, so the full row is written to
-     * the log first and can be re-created from there.
+     * Same gates as the page. An admin can restore it from the Deleted page;
+     * the log keeps where the request came from.
      */
     public function destroyResponse(Request $request, string $key, int $registration)
     {

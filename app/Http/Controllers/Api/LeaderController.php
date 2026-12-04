@@ -42,8 +42,8 @@ class LeaderController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'member_id' => 'required|exists:members,id|unique:leaders,member_id',
-            'username' => 'required|string|max:255|unique:leaders,username',
+            'member_id' => 'required|exists:members,id,deleted_at,NULL|unique:leaders,member_id,NULL,id,deleted_at,NULL',
+            'username' => 'required|string|max:255|unique:leaders,username,NULL,id,deleted_at,NULL',
             'password' => 'required|string|min:8',
         ]);
 
@@ -91,7 +91,7 @@ class LeaderController extends Controller
             $leader = Leader::findOrFail($id);
 
             $validated = $request->validate([
-                'username' => 'sometimes|required|string|max:255|unique:leaders,username,'.$id,
+                'username' => 'sometimes|required|string|max:255|unique:leaders,username,'.$id.',id,deleted_at,NULL',
                 'password' => 'sometimes|required|string|min:8',
                 'is_active' => 'boolean',
                 'notification_token' => 'nullable|string',
@@ -145,8 +145,8 @@ class LeaderController extends Controller
         // inside it would be caught by the generic handler and returned as 500.
         // A group-scoped admin may only grant roles within groups they reach.
         $validated = $request->validate([
-            'role_definition_id' => 'required|exists:role_definitions,id',
-            'group_id' => 'nullable|exists:groups,id',
+            'role_definition_id' => 'required|exists:role_definitions,id,deleted_at,NULL',
+            'group_id' => 'nullable|exists:groups,id,deleted_at,NULL',
         ]);
 
         if (! empty($validated['group_id'])) {

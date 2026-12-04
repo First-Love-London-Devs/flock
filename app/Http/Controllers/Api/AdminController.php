@@ -257,8 +257,8 @@ class AdminController extends Controller
         $member = $this->scopedMember($request, $id);
 
         $data = $request->validate([
-            'bacenta_id' => 'nullable|integer|exists:groups,id',
-            'sonta_id' => 'nullable|integer|exists:groups,id',
+            'bacenta_id' => 'nullable|integer|exists:groups,id,deleted_at,NULL',
+            'sonta_id' => 'nullable|integer|exists:groups,id,deleted_at,NULL',
         ]);
 
         $scopedIds = $this->scopedGroupIds($request);
@@ -486,7 +486,7 @@ class AdminController extends Controller
 
         $validated = $request->validate([
             'role_slug' => ['required', Rule::in($this->grantableRoleSlugs())],
-            'group_id' => [Rule::requiredIf(! $isTenantWide), 'nullable', 'integer', 'exists:groups,id'],
+            'group_id' => [Rule::requiredIf(! $isTenantWide), 'nullable', 'integer', 'exists:groups,id,deleted_at,NULL'],
         ]);
 
         $groupId = $isTenantWide ? null : (int) $validated['group_id'];

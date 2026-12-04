@@ -30,7 +30,7 @@ class GroupTypeController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:group_types,slug',
+            'slug' => 'required|string|max:255|unique:group_types,slug,NULL,id,deleted_at,NULL',
             'description' => 'nullable|string',
             'level' => 'required|integer|min:0',
             'tracks_attendance' => 'boolean',
@@ -82,7 +82,7 @@ class GroupTypeController extends Controller
 
             $validated = $request->validate([
                 'name' => 'sometimes|required|string|max:255',
-                'slug' => 'sometimes|required|string|max:255|unique:group_types,slug,' . $id,
+                'slug' => 'sometimes|required|string|max:255|unique:group_types,slug,' . $id . ',id,deleted_at,NULL',
                 'description' => 'nullable|string',
                 'level' => 'sometimes|required|integer|min:0',
                 'tracks_attendance' => 'boolean',

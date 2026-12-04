@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Support\MemberCsvExport;
 use Filament\Forms;
+use Illuminate\Validation\Rules\Unique;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -394,7 +395,7 @@ class MemberResource extends Resource
                     ->form([
                         Forms\Components\TextInput::make('username')
                             ->required()
-                            ->unique('leaders', 'username')
+                            ->unique('leaders', 'username', modifyRuleUsing: fn (Unique $rule) => $rule->withoutTrashed())
                             ->helperText('The name they type to log into the app.')
                             ->default(fn (Member $record) => static::suggestUsername($record)),
                         Forms\Components\TextInput::make('password')

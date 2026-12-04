@@ -91,7 +91,7 @@ class NonMemberResource extends Resource
     {
         return DB::transaction(function () use ($nonMember) {
             // Emails are unique across members, deleted ones included.
-            $emailTaken = $nonMember->email && Member::withTrashed()->where('email', $nonMember->email)->exists();
+            $emailTaken = $nonMember->email && Member::where('email', $nonMember->email)->exists();
 
             $member = Member::create([
                 'first_name' => $nonMember->first_name,
@@ -147,7 +147,8 @@ class NonMemberResource extends Resource
                 $migrated++;
             }
 
-            $nonMember->delete();
+            // Moved, not deleted: keeping this one too would count them twice.
+            $nonMember->forceDelete();
 
             return [$migrated, $skipped];
         });

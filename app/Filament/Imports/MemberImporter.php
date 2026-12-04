@@ -85,13 +85,12 @@ class MemberImporter extends Importer
     {
         $email = trim((string) ($this->data['email'] ?? ''));
 
-        // Match on email case-insensitively AND including soft-deleted members:
-        // the unique index is case-insensitive and still counts trashed rows, so
-        // either difference would otherwise slip past and crash with a duplicate
-        // -key error. A trashed match is restored — re-importing a removed member
-        // means they are active again.
+        // Match on email case-insensitively, as the unique index does, and
+        // including deleted members (a live one wins). A deleted match is
+        // restored: re-importing a removed member means they are active again.
         if ($email !== '') {
-            $member = Member::withTrashed()->whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->first();
+            $member = Member::withTrashed()->whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
+                ->orderByRaw('deleted_at is not null')->first();
 
             return $member ? $this->restoreIfTrashed($member) : new Member();
         }

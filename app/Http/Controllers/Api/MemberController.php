@@ -63,7 +63,7 @@ class MemberController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'nullable|email|unique:members,email',
+            'email' => 'nullable|email|unique:members,email,NULL,id,deleted_at,NULL',
             'phone_number' => 'nullable|string|max:50',
             'date_of_birth' => 'nullable|date',
             'gender' => 'nullable|string|in:male,female',
@@ -130,7 +130,7 @@ class MemberController extends Controller
             $validated = $request->validate([
                 'first_name' => 'sometimes|required|string|max:255',
                 'last_name' => 'sometimes|required|string|max:255',
-                'email' => 'nullable|email|unique:members,email,'.$id,
+                'email' => 'nullable|email|unique:members,email,'.$id.',id,deleted_at,NULL',
                 'phone_number' => 'nullable|string|max:50',
                 'date_of_birth' => 'nullable|date',
                 'gender' => 'nullable|string|in:male,female',
@@ -246,7 +246,7 @@ class MemberController extends Controller
         // Validate and authorise the target group BEFORE the try: an abort()
         // inside it would be swallowed by the generic catch and returned as 500.
         $validated = $request->validate([
-            'group_id' => 'required|exists:groups,id',
+            'group_id' => 'required|exists:groups,id,deleted_at,NULL',
             'is_primary' => 'boolean',
         ]);
 

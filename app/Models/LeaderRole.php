@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LeaderRole extends Model
 {
-    use HasFactory;
+    use HasFactory, Trashable;
 
     protected $fillable = [
         'leader_id', 'role_definition_id', 'group_id',
@@ -69,5 +70,15 @@ class LeaderRole extends Model
         $group = $this->groupWithDeleted;
 
         return ! $group || $group->trashed() ? 'Group deleted' : null;
+    }
+
+    public function restoreProblem(): ?string
+    {
+        return match (true) {
+            ! $this->leader()->exists() => 'Restore the leader first.',
+            ! $this->roleDefinition()->exists() => 'Restore the role type first.',
+            static::where($this->only('leader_id', 'role_definition_id', 'group_id'))->exists() => 'They already have this role for that group.',
+            default => null,
+        };
     }
 }

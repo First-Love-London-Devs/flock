@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AttendanceCounter extends Model
 {
+    use Trashable;
+
     protected $fillable = [
         'group_id',
         'date',
@@ -57,5 +60,12 @@ class AttendanceCounter extends Model
             + $this->returning_count
             + $this->regular_count
             + $this->visitor_count;
+    }
+
+    public function restoreProblem(): ?string
+    {
+        $taken = static::where('group_id', $this->group_id)->whereDate('date', $this->date)->exists();
+
+        return $taken ? 'There is already a count for this group on that date. Delete that one first.' : null;
     }
 }

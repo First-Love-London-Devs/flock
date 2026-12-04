@@ -49,7 +49,7 @@ class AttendanceService
                 ]);
             }
 
-            return $summary->load('attendances', 'nonMemberAttendances.nonMember');
+            return $summary->load(['attendances', 'nonMemberAttendances.nonMember' => fn ($q) => $q->withTrashed()]);
         });
     }
 
@@ -92,7 +92,7 @@ class AttendanceService
                     + collect($nonMemberAttendances)->where('is_first_timer', true)->count(),
             ]);
 
-            return $summary->load('attendances', 'nonMemberAttendances.nonMember');
+            return $summary->load(['attendances', 'nonMemberAttendances.nonMember' => fn ($q) => $q->withTrashed()]);
         });
     }
 
@@ -104,7 +104,7 @@ class AttendanceService
     public function getHistory(int $groupId, ?string $startDate = null, ?string $endDate = null, int $perPage = 15)
     {
         $query = AttendanceSummary::where('group_id', $groupId)
-            ->with(['submittedBy.member', 'attendances', 'nonMemberAttendances.nonMember'])
+            ->with(['submittedBy.member', 'attendances', 'nonMemberAttendances.nonMember' => fn ($q) => $q->withTrashed()])
             ->orderByDesc('date');
 
         if ($startDate) {

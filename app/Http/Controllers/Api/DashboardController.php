@@ -74,7 +74,7 @@ class DashboardController extends Controller
     public function defaulters(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'group_id' => 'required|integer|exists:groups,id',
+            'group_id' => 'required|integer|exists:groups,id,deleted_at,NULL',
             'date' => 'required|date',
         ]);
 

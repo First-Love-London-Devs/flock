@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Filament\Resources\GroupTypeResource\Pages;
 use App\Models\GroupType;
 use Filament\Forms;
+use Illuminate\Validation\Rules\Unique;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -38,7 +39,7 @@ class GroupTypeResource extends Resource
                     ->maxLength(255),
                 Forms\Components\TextInput::make('slug')
                     ->required()
-                    ->unique(ignoreRecord: true)
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->withoutTrashed())
                     ->maxLength(255),
                 Forms\Components\Textarea::make('description')
                     ->columnSpanFull(),
@@ -75,6 +76,7 @@ class GroupTypeResource extends Resource
             ->actions([
                 Tables\Actions\EditAction::make(),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (GroupType $record) => ! $record->inUse())
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make(),

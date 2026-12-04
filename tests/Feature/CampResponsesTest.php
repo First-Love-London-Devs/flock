@@ -205,7 +205,7 @@ class CampResponsesTest extends TestCase
         $this->post('/camp/responses/'.self::KEY.'/delete/'.$gone->id, ['back' => '?church=First+Love+Sweden'])
             ->assertRedirect('/camp/responses/'.self::KEY.'?church=First+Love+Sweden');
 
-        $this->assertDatabaseMissing('camp_registrations', ['id' => $gone->id]);
+        $this->assertSoftDeleted('camp_registrations', ['id' => $gone->id]);
         $this->assertDatabaseHas('camp_registrations', ['id' => $keep->id]);
         $this->get($this->url())->assertSee('Removed Remove Me.')->assertDontSee('<strong>Remove Me</strong>', false);
     }

@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Model;
 
 class Setting extends Model
 {
+    use Trashable;
+
     protected $fillable = ['key', 'value', 'type', 'description'];
 
     protected static ?array $cache = null;
@@ -56,5 +59,10 @@ class Setting extends Model
     public static function clearCache(): void
     {
         static::$cache = null;
+    }
+
+    public function restoreProblem(): ?string
+    {
+        return static::where('key', $this->key)->exists() ? 'This setting has been set again since.' : null;
     }
 }

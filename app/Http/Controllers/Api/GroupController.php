@@ -51,9 +51,9 @@ class GroupController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'group_type_id' => 'required|exists:group_types,id',
-            'parent_id' => 'nullable|exists:groups,id',
-            'leader_id' => 'nullable|exists:leaders,id',
+            'group_type_id' => 'required|exists:group_types,id,deleted_at,NULL',
+            'parent_id' => 'nullable|exists:groups,id,deleted_at,NULL',
+            'leader_id' => 'nullable|exists:leaders,id,deleted_at,NULL',
             'description' => 'nullable|string',
             'meeting_day' => 'nullable|integer|min:0|max:6',
             'meeting_time' => 'nullable|string',
@@ -112,9 +112,9 @@ class GroupController extends Controller
 
             $validated = $request->validate([
                 'name' => 'sometimes|required|string|max:255',
-                'group_type_id' => 'sometimes|required|exists:group_types,id',
-                'parent_id' => 'nullable|exists:groups,id',
-                'leader_id' => 'nullable|exists:leaders,id',
+                'group_type_id' => 'sometimes|required|exists:group_types,id,deleted_at,NULL',
+                'parent_id' => 'nullable|exists:groups,id,deleted_at,NULL',
+                'leader_id' => 'nullable|exists:leaders,id,deleted_at,NULL',
                 'description' => 'nullable|string',
                 'meeting_day' => 'nullable|integer|min:0|max:6',
                 'meeting_time' => 'nullable|string',

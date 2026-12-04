@@ -15,7 +15,7 @@ class StoreGroupTypeRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:group_types,slug',
+            'slug' => 'required|string|max:255|unique:group_types,slug,NULL,id,deleted_at,NULL',
             'level' => 'required|integer|min:0',
             'tracks_attendance' => 'boolean',
             'is_active' => 'boolean',

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Trashable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class Leader extends Authenticatable
 {
-    use HasFactory, HasApiTokens, LogsActivity;
+    use HasFactory, HasApiTokens, LogsActivity, Trashable;
 
     protected $fillable = [
         'member_id', 'user_id', 'username', 'password', 'is_active', 'notification_token',
@@ -72,5 +73,30 @@ class Leader extends Authenticatable
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    protected static function booted(): void
+    {
+        // Sign them out of the app and stop its notifications. Restored
+        // leaders log in again, which turns notifications back on.
+        static::deleted(function (Leader $leader) {
+            $leader->tokens()->delete();
+            PushToken::where('leader_id', $leader->id)->update(['is_active' => false]);
+        });
+    }
+
+    protected function deletedTogether(): array
+    {
+        return [$this->leaderRoles()];
+    }
+
+    public function restoreProblem(): ?string
+    {
+        return match (true) {
+            ! $this->member()->exists() => 'Restore their member record first.',
+            static::where('member_id', $this->member_id)->exists() => 'This person already has a newer leader login.',
+            static::where('username', $this->username)->exists() => "Another leader now uses the username {$this->username}. Change theirs first.",
+            default => null,
+        };
     }
 }
