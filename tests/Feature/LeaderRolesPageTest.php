@@ -171,7 +171,7 @@ class LeaderRolesPageTest extends TestCase
         $page->mountTableAction('delete', $role)->assertSee('Remove this role?');
         $this->assertModelExists($role);
         $page->callMountedTableAction();
-        $this->assertModelMissing($role);
+        $this->assertSoftDeleted($role);
         $this->assertModelExists($leader);
     }
 
