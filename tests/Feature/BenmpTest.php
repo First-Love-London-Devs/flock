@@ -111,6 +111,23 @@ class BenmpTest extends TestCase
             ->assertDontSee('£');
     }
 
+    public function test_only_the_eurozone_form_shows_the_europe_bank_accounts(): void
+    {
+        $this->get('/benmp')->assertOk()->assertDontSee('IBAN');
+
+        Setting::set(Benmp::DOMAIN_KEY, 'fl-eurozone.church-stack.com', 'string');
+
+        $this->get('http://fl-eurozone.church-stack.com/benmp')->assertOk()
+            ->assertSeeInOrder([
+                'Mode of payment',
+                'Paying by bank? Please set up your monthly standing order before you register.',
+                '<h2>France</h2>', 'Healing Jesus Campaign France', 'FR60 3000 2076 3300 0023 0515 J68',
+                '<h2>Rest of Europe</h2>', 'Lighthouse Chapel Int.', 'CH20 0900 0000 8995 9621 6',
+                'Birgistrasse 7, 8304 Wallisellen', 'Denomination and city',
+                'id="benmp-submit">Register',
+            ], false);
+    }
+
     public function test_without_a_services_list_the_form_does_not_ask(): void
     {
         Setting::set(Benmp::SERVICES_KEY, [], 'json');

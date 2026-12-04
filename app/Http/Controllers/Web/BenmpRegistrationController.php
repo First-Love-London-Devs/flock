@@ -46,6 +46,7 @@ class BenmpRegistrationController extends Controller
             'region' => Benmp::region(),
             'services' => Benmp::gatheringServices(),
             'closed' => Benmp::closed(),
+            'accounts' => Benmp::bankAccounts(),
             'done' => (bool) session('benmp_done'),
         ]);
     }

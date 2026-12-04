@@ -76,6 +76,22 @@
         .bf-tick { display:none; width:18px; height:18px; border-radius:50%; background:var(--gold); align-items:center; justify-content:center; flex:none; }
         .bf-choice:has(input:checked) .bf-tick { display:inline-flex; }
         .bf-note { color:var(--ink); font-size:14px; font-weight:600; line-height:1.45; margin:0 0 14px; }
+        .bd-live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+        .bd-box { position:relative; display:grid; grid-template-columns:22px 1fr; gap:12px; align-items:start; margin:-8px 0 14px; padding:14px; background:#fef4d9; border:1.5px solid var(--gold); border-radius:12px; }
+        .bd-box::before { content:''; position:absolute; top:-8.5px; left:calc(25% - 10px); width:14px; height:14px; background:#fef4d9; border:solid var(--gold); border-width:1.5px 0 0 1.5px; transform:rotate(45deg); }
+        .bd-box p { margin:0; font-size:14.5px; font-weight:600; line-height:1.45; }
+        .bd-account { grid-column:1 / -1; padding:12px 12px 2px; background:#fff; border-radius:8px; }
+        .bd-account h2 { margin:0; font-size:16px; font-weight:800; line-height:1.3; }
+        .bd-account dl { margin:0; }
+        .bd-account dl div { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; }
+        .bd-account dl div + div { border-top:1px solid var(--line); }
+        .bd-account dl span { min-width:0; }
+        .bd-account dt { font-size:12.5px; font-weight:600; color:var(--muted); }
+        .bd-account dd { margin:0; font-size:14.5px; line-height:1.35; font-weight:700; font-variant-numeric:tabular-nums; }
+        .bd-copy { flex:none; width:76px; height:44px; padding:0; border:1.5px solid var(--line); border-radius:10px; background:#fbfaff; color:var(--ink); font:700 13px Montserrat,system-ui,sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+        .bd-copy.bd-on { background:var(--ink); border-color:var(--ink); color:#fff; }
+        .bd-copy:focus-visible { outline:0; box-shadow:0 0 0 4px rgba(246,181,25,.45); }
+        .bd-small { margin:0 0 18px; font-size:12.5px; line-height:1.5; font-weight:500; color:var(--muted); }
         .bf-btn { width:100%; height:58px; border:0; border-radius:14px; background:var(--gold); color:var(--ink); font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:21px; letter-spacing:.1em; text-transform:uppercase; display:flex; align-items:center; justify-content:center; gap:10px; margin:6px 0; box-shadow:0 6px 0 var(--gold-deep); cursor:pointer; transition:transform .08s, box-shadow .08s; }
         .bf-btn:active:not(:disabled) { transform:translateY(3px); box-shadow:0 3px 0 var(--gold-deep); }
         .bf-btn:focus-visible { outline:3px solid #fff; outline-offset:3px; }
@@ -222,7 +238,33 @@
                             @error('mode_of_payment')<p class="bf-msg">{{ $message }}</p>@enderror
                         </fieldset>
 
-                        <p class="bf-note">Paying by bank? Please set up your monthly standing order before you register.</p>
+                        @if ($accounts)
+                            <span class="bd-live" id="bd-live" aria-live="polite"></span>
+                            <div id="bd" @if (old('mode_of_payment') !== 'Bank') hidden @endif>
+                                <div class="bd-box">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6z"/><path d="M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 20.5h18"/></svg>
+                                    <p id="bd-note">Paying by bank? Please set up your monthly standing order before you register.</p>
+                                    @foreach ($accounts as $area => $rows)
+                                        <section class="bd-account" aria-label="{{ $area }}">
+                                            <h2>{{ $area }}</h2>
+                                            <dl>
+                                                @foreach ($rows as $row)
+                                                    <div>
+                                                        <span><dt>{{ $row['label'] }}</dt><dd>{{ $row['value'] }}</dd></span>
+                                                        @if ($row['copy'] ?? true)
+                                                            <button type="button" class="bd-copy" data-label="{{ $row['label'] }}" aria-label="Copy {{ $area }} {{ $row['label'] }}">Copy</button>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
+                                            </dl>
+                                        </section>
+                                    @endforeach
+                                </div>
+                                <p class="bd-small">Please check that the payment details are correct for all transfers. Any monies paid to the church accounts are strictly non-refundable and non-transferable.</p>
+                            </div>
+                        @else
+                            <p class="bf-note">Paying by bank? Please set up your monthly standing order before you register.</p>
+                        @endif
 
                         <button type="submit" class="bf-btn" id="benmp-submit">Register</button>
                     </form>
@@ -232,6 +274,52 @@
                             setTimeout(function () { b.disabled = true; b.textContent = 'Sending…'; }, 0);
                         });
                     </script>
+                    @if ($accounts)
+                        <script>
+                            (function () {
+                                var form = document.getElementById('benmp-form');
+                                var box = document.getElementById('bd');
+                                var live = document.getElementById('bd-live');
+
+                                function sync() {
+                                    var picked = form.querySelector('input[name=mode_of_payment]:checked');
+                                    box.hidden = !picked || picked.value !== 'Bank';
+                                }
+                                form.addEventListener('change', function (e) {
+                                    if (e.target.name !== 'mode_of_payment') return;
+                                    sync();
+                                    live.textContent = box.hidden ? '' : document.getElementById('bd-note').textContent;
+                                });
+                                // The browser can restore the choice on reload or Back.
+                                window.addEventListener('pageshow', sync);
+
+                                box.addEventListener('click', async function (e) {
+                                    var button = e.target.closest('.bd-copy');
+                                    if (!button) return;
+                                    var value = button.parentNode.querySelector('dd');
+                                    var label = button.dataset.label;
+                                    // Some bank apps cut off a pasted IBAN that has spaces.
+                                    var text = label === 'IBAN' ? value.textContent.replace(/\s/g, '') : value.textContent;
+                                    live.textContent = '';
+                                    try {
+                                        await navigator.clipboard.writeText(text);
+                                    } catch (err) {
+                                        // Copying is blocked in some in-app browsers: select it to copy by hand.
+                                        window.getSelection().selectAllChildren(value);
+                                        return;
+                                    }
+                                    button.classList.add('bd-on');
+                                    button.textContent = 'Copied';
+                                    live.textContent = label + ' copied';
+                                    clearTimeout(button.timer);
+                                    button.timer = setTimeout(function () {
+                                        button.classList.remove('bd-on');
+                                        button.textContent = 'Copy';
+                                    }, 2000);
+                                });
+                            })();
+                        </script>
+                    @endif
                 @endif
             </div>
         @endif
