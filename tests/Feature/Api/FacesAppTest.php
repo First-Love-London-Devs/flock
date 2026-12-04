@@ -12,7 +12,7 @@ use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
 use Tests\Concerns\BuildsGovernanceFixtures;
 use Tests\TestCase;
 
-class MemberPhotoTest extends TestCase
+class FacesAppTest extends TestCase
 {
     use BuildsGovernanceFixtures;
 
@@ -136,5 +136,17 @@ class MemberPhotoTest extends TestCase
 
         $this->actingAs($bishop, 'sanctum')->getJson('/api/v1/bishop/members?search=Zebed')
             ->assertOk()->assertJsonPath('data.total', 1);
+    }
+
+    public function test_the_bishop_sees_each_governors_attendance_on_a_given_day(): void
+    {
+        $constituency = $this->makeConstituency();
+        $cell = $this->makeCellGroup($constituency);
+        $sunday = now()->subWeeks(2)->startOfWeek()->subDay();
+        $this->submitAttendance($cell, $sunday, 21);
+
+        $this->actingAs($this->makeBishop(), 'sanctum')
+            ->getJson('/api/v1/bishop/governors?date='.$sunday->toDateString())
+            ->assertOk()->assertJsonPath('data.0.attendance_on_date', 21);
     }
 }

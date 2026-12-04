@@ -267,8 +267,13 @@ class AdminController extends Controller
         // whose existing Sonta lives outside the admin's scope (Basontas hang off a
         // stream, not the governorship) must not fail — the scope guard applies only
         // to a NEW group the admin is moving someone into, not to unchanged ones.
-        $this->reassignMemberGroup($member, $this->bacentaTypeIds(), $data['bacenta_id'] ?? null, $scopedIds, true);
-        $this->reassignMemberGroup($member, $this->sontaTypeIds(), $data['sonta_id'] ?? null, $scopedIds, false);
+        // A kind that isn't mentioned is left alone; sending null removes it.
+        if (array_key_exists('bacenta_id', $data)) {
+            $this->reassignMemberGroup($member, $this->bacentaTypeIds(), $data['bacenta_id'], $scopedIds, true);
+        }
+        if (array_key_exists('sonta_id', $data)) {
+            $this->reassignMemberGroup($member, $this->sontaTypeIds(), $data['sonta_id'], $scopedIds, false);
+        }
 
         return $this->ok($member->fresh()->load('groups:id,name'));
     }

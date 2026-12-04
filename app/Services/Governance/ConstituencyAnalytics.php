@@ -278,7 +278,8 @@ class ConstituencyAnalytics
             ->paginate($perPage);
     }
 
-    public function constituencySummaries(): array
+    /** @param  ?Carbon  $date  Also give each constituency's attendance on this day. */
+    public function constituencySummaries(?Carbon $date = null): array
     {
         [$weekStart, $weekEnd] = $this->currentWeekBounds();
         $constituencyTypeIds = $this->constituencyGroupTypeIds();
@@ -288,7 +289,7 @@ class ConstituencyAnalytics
             ->where('is_active', true)
             ->get();
 
-        return $constituencies->map(function (Group $c) use ($weekStart, $weekEnd) {
+        return $constituencies->map(function (Group $c) use ($weekStart, $weekEnd, $date) {
             $cellGroupIds = $this->cellGroupIdsFor($c);
 
             $totalMembers = Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $cellGroupIds))->count();
@@ -321,6 +322,9 @@ class ConstituencyAnalytics
                 'total_groups' => count($cellGroupIds),
                 'sunday_attendance' => $sunday,
                 'midweek_attendance' => $midweek,
+                'attendance_on_date' => $date
+                    ? (int) AttendanceSummary::whereIn('group_id', $cellGroupIds)->whereDate('date', $date->toDateString())->sum('total_attendance')
+                    : null,
                 'governor' => $governor,
             ];
         })->all();
