@@ -9,7 +9,6 @@ use App\Models\Leader;
 use App\Models\LeaderRole;
 use App\Models\Member;
 use App\Models\NonMember;
-use App\Models\RoleDefinition;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\MemberCsvExport;
@@ -391,7 +390,8 @@ class MemberResource extends Resource
                             ->default(fn () => Setting::get('default_leader_password', 'Flock2026!')),
                         Forms\Components\Select::make('role_definition_id')
                             ->label('Role')
-                            ->options(RoleDefinition::active()->pluck('name', 'id'))
+                            ->options(fn () => LeaderRoleResource::grantableRoles()->pluck('name', 'id'))
+                            ->in(fn () => LeaderRoleResource::grantableRoles()->pluck('id')->all())
                             ->helperText('Without a role they can log in and see nothing.')
                             ->placeholder('No role'),
                         Forms\Components\Select::make('group_id')
