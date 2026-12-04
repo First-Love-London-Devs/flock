@@ -127,6 +127,10 @@ class LeaderResource extends Resource
                 Tables\Filters\SelectFilter::make('role')
                     ->label('Role')
                     ->relationship('leaderRoles.roleDefinition', 'name'),
+                // The Roles page links here for the leaders it cannot list.
+                Tables\Filters\Filter::make('no_role')
+                    ->label('No role yet')
+                    ->query(fn (Builder $query) => $query->whereDoesntHave('leaderRoles')),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make(),

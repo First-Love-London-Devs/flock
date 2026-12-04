@@ -2,14 +2,12 @@
 
 namespace App\Filament\Resources\LeaderResource\RelationManagers;
 
-use App\Filament\Resources\GroupResource;
-use App\Models\Group;
-use App\Models\RoleDefinition;
-use Filament\Forms;
+use App\Filament\Resources\LeaderRoleResource;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class LeaderRolesRelationManager extends RelationManager
 {
@@ -19,45 +17,19 @@ class LeaderRolesRelationManager extends RelationManager
 
     public function form(Form $form): Form
     {
-        return $form
-            ->schema([
-                Forms\Components\Select::make('role_definition_id')
-                    ->label('Role')
-                    ->options(RoleDefinition::active()->pluck('name', 'id'))
-                    ->live()
-                    ->required(),
-                Forms\Components\Placeholder::make('tenant_wide_note')
-                    ->hiddenLabel()
-                    ->content('Super admins cover the whole church, so there is no group to pick.')
-                    ->visible(fn (Forms\Get $get) => static::isTenantWideRole($get('role_definition_id'))),
-                Forms\Components\Select::make('group_id')
-                    ->label('Group')
-                    /* Confined to the signed-in admin's country, and required for
-                       every role EXCEPT the tenant-wide super admin, whose power
-                       is expressed precisely by having no group (that is what
-                       LeaderScopeService::isSuperAdmin reads). For every other
-                       role a missing group leads nothing: not a lighter role, a
-                       role that does not work, and it used to make the leader
-                       invisible to the very admin who created them. */
-                    ->options(fn () => GroupResource::confineOptions(Group::query())
-                        ->orderBy('name')->pluck('name', 'id'))
-                    ->searchable()
-                    ->hidden(fn (Forms\Get $get) => static::isTenantWideRole($get('role_definition_id')))
-                    ->required(fn (Forms\Get $get) => ! static::isTenantWideRole($get('role_definition_id')))
-                    ->dehydrateStateUsing(fn ($state, Forms\Get $get) => static::isTenantWideRole($get('role_definition_id')) ? null : $state),
-                Forms\Components\Toggle::make('is_active')
-                    ->default(true),
-            ]);
+        return $form->columns(1)->schema(
+            LeaderRoleResource::roleFields(fn () => $this->getOwnerRecord()->getKey()),
+        );
     }
 
-    /**
-     * A tenant-wide role (super admin) is one at permission level 100, matching
-     * LeaderScopeService::isSuperAdmin. Such a role takes no group.
-     */
-    protected static function isTenantWideRole($roleDefinitionId): bool
+    protected function canEdit(Model $record): bool
     {
-        return $roleDefinitionId
-            && RoleDefinition::whereKey($roleDefinitionId)->where('permission_level', 100)->exists();
+        return LeaderRoleResource::canEdit($record);
+    }
+
+    protected function canDelete(Model $record): bool
+    {
+        return LeaderRoleResource::canDelete($record);
     }
 
     public function table(Table $table): Table
@@ -86,7 +58,7 @@ class LeaderRolesRelationManager extends RelationManager
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                LeaderRoleResource::removeAction(),
             ]);
     }
 }

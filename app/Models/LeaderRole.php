@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,5 +40,34 @@ class LeaderRole extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    /** The group even if it has since been deleted, so it can still be named. */
+    public function groupWithDeleted(): BelongsTo
+    {
+        return $this->belongsTo(Group::class, 'group_id')->withTrashed();
+    }
+
+    /**
+     * Roles that lead nothing: their group was deleted, or they never had one
+     * and need one. Must agree with problem() below.
+     */
+    public function scopeNeedsFixing(Builder $query): void
+    {
+        $query->whereDoesntHave('group')->where(fn (Builder $q) => $q
+            ->whereNotNull('leader_roles.group_id')
+            ->orWhereDoesntHave('roleDefinition', fn (Builder $d) => $d->churchWide()));
+    }
+
+    /** What is wrong with this role, in words for the admin, or null. */
+    public function problem(): ?string
+    {
+        if ($this->group_id === null) {
+            return $this->roleDefinition?->isChurchWide() ? null : 'No group set';
+        }
+
+        $group = $this->groupWithDeleted;
+
+        return ! $group || $group->trashed() ? 'Group deleted' : null;
     }
 }
