@@ -16,9 +16,9 @@ class BishopController extends Controller
 {
     public function __construct(private readonly ConstituencyAnalytics $service) {}
 
-    public function governors(): JsonResponse
+    public function governors(Request $request): JsonResponse
     {
-        return $this->ok($this->service->constituencySummaries());
+        return $this->ok($this->service->constituencySummaries($this->serviceDate($request)));
     }
 
     public function attendance(Request $request): JsonResponse
@@ -38,7 +38,7 @@ class BishopController extends Controller
     {
         $perPage = (int) $request->query('per_page', 25);
 
-        return $this->ok($this->service->tenantWideMembers($perPage));
+        return $this->ok($this->service->tenantWideMembers($perPage, $request->query('search')));
     }
 
     /**

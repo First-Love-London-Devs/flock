@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\GroupTypeController;
 use App\Http\Controllers\Api\LeaderController;
 use App\Http\Controllers\Api\MemberController;
+use App\Http\Controllers\Api\MemberPhotoController;
 use App\Http\Controllers\Api\NonMemberController;
 use App\Http\Controllers\Api\PushNotificationController;
 use App\Http\Controllers\Api\SettingController;
@@ -141,6 +142,9 @@ Route::middleware([
         Route::get('/members/search', [MemberController::class, 'search']);
         Route::post('/members/{id}/assign-group', [MemberController::class, 'assignGroup']);
         Route::delete('/members/{id}/remove-group/{groupId}', [MemberController::class, 'removeGroup']);
+        Route::get('/members/{id}/photo', [MemberPhotoController::class, 'show'])->whereNumber('id');
+        Route::post('/members/{id}/photo', [MemberPhotoController::class, 'store'])->whereNumber('id')->middleware('throttle:30,1');
+        Route::delete('/members/{id}/photo', [MemberPhotoController::class, 'destroy'])->whereNumber('id');
         Route::apiResource('members', MemberController::class);
 
         // Non-Members
@@ -215,6 +219,7 @@ Route::middleware([
             Route::get('members/{id}', [AdminController::class, 'showMember'])->whereNumber('id');
             Route::post('members', [AdminController::class, 'createMember']);
             Route::put('members/{id}', [AdminController::class, 'updateMember'])->whereNumber('id');
+            Route::post('members/{id}/photo', [AdminController::class, 'storeMemberPhoto'])->whereNumber('id')->middleware('throttle:30,1');
             Route::put('members/{id}/groups', [AdminController::class, 'updateMemberGroups'])->whereNumber('id');
             Route::delete('members/{id}', [AdminController::class, 'deactivateMember'])->whereNumber('id');
 

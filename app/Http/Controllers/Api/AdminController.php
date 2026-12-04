@@ -12,6 +12,7 @@ use App\Models\Member;
 use App\Models\RoleDefinition;
 use App\Services\DomainScope;
 use App\Services\LeaderScopeService;
+use App\Services\MemberPhotoService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -235,6 +236,15 @@ class AdminController extends Controller
         return $this->ok($member->fresh()->load('groups:id,name'));
     }
 
+    /** Admins can also photograph a member who is in no group yet, as a new one may be. */
+    public function storeMemberPhoto(Request $request, MemberPhotoService $photos, int $id): JsonResponse
+    {
+        $member = $this->scopedMember($request, $id);
+        $request->validate(MemberPhotoService::RULES);
+
+        return $this->ok($photos->store($member, $request->file('photo')));
+    }
+
     public function deactivateMember(Request $request, int $id): JsonResponse
     {
         $this->scopedMember($request, $id)->update(['is_active' => false]);
@@ -257,8 +267,13 @@ class AdminController extends Controller
         // whose existing Sonta lives outside the admin's scope (Basontas hang off a
         // stream, not the governorship) must not fail — the scope guard applies only
         // to a NEW group the admin is moving someone into, not to unchanged ones.
-        $this->reassignMemberGroup($member, $this->bacentaTypeIds(), $data['bacenta_id'] ?? null, $scopedIds, true);
-        $this->reassignMemberGroup($member, $this->sontaTypeIds(), $data['sonta_id'] ?? null, $scopedIds, false);
+        // A kind that isn't mentioned is left alone; sending null removes it.
+        if (array_key_exists('bacenta_id', $data)) {
+            $this->reassignMemberGroup($member, $this->bacentaTypeIds(), $data['bacenta_id'], $scopedIds, true);
+        }
+        if (array_key_exists('sonta_id', $data)) {
+            $this->reassignMemberGroup($member, $this->sontaTypeIds(), $data['sonta_id'], $scopedIds, false);
+        }
 
         return $this->ok($member->fresh()->load('groups:id,name'));
     }
