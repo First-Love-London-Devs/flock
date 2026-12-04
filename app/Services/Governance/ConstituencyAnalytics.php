@@ -9,6 +9,7 @@ use App\Models\Member;
 use App\Models\NonMemberAttendance;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class ConstituencyAnalytics
@@ -74,6 +75,7 @@ class ConstituencyAnalytics
                 'name' => $g->name,
                 'members_count' => $g->members_count,
                 'leader_name' => $leaderMember ? trim($leaderMember->first_name . ' ' . $leaderMember->last_name) : null,
+                'leader' => $this->contact($leaderMember),
                 'sunday_submitted' => (bool) $sundayRow,
                 'midweek_submitted' => (bool) $midweekRow,
                 'latest_sunday_attendance' => $sundayRow?->total_attendance,
@@ -109,6 +111,7 @@ class ConstituencyAnalytics
             'name' => $group->name,
             'members_count' => $group->members_count,
             'leader_name' => $leaderMember ? trim($leaderMember->first_name . ' ' . $leaderMember->last_name) : null,
+            'leader' => $this->contact($leaderMember),
             'sunday_submitted' => (bool) $sundayRow,
             'midweek_submitted' => (bool) $midweekRow,
             'latest_sunday_attendance' => $sundayRow?->total_attendance,
@@ -118,6 +121,8 @@ class ConstituencyAnalytics
                 'first_name' => $m->first_name,
                 'last_name' => $m->last_name,
                 'is_active' => (bool) $m->is_active,
+                'picture' => $m->picture,
+                'phone_number' => $m->phone_number,
             ])->values()->all(),
         ];
     }
@@ -127,16 +132,7 @@ class ConstituencyAnalytics
         $cellGroupIds = $this->cellGroupIdsFor($constituency);
 
         $query = Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $cellGroupIds));
-
-        if ($search !== null && trim($search) !== '') {
-            $term = '%' . trim($search) . '%';
-            $query->where(function ($q) use ($term) {
-                $q->where('first_name', 'like', $term)
-                  ->orWhere('last_name', 'like', $term)
-                  ->orWhere('phone_number', 'like', $term)
-                  ->orWhere('email', 'like', $term);
-            });
-        }
+        $this->searchMembers($query, $search);
 
         return $query->orderBy('last_name')
             ->orderBy('first_name')
@@ -271,12 +267,14 @@ class ConstituencyAnalytics
         ];
     }
 
-    public function tenantWideMembers(int $perPage = 25): LengthAwarePaginator
+    public function tenantWideMembers(int $perPage = 25, ?string $search = null): LengthAwarePaginator
     {
         $cellGroupIds = $this->allConstituencyCellGroupIds();
 
-        return Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $cellGroupIds))
-            ->orderBy('last_name')->orderBy('first_name')
+        $query = Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $cellGroupIds));
+        $this->searchMembers($query, $search);
+
+        return $query->orderBy('last_name')->orderBy('first_name')
             ->paginate($perPage);
     }
 
@@ -312,11 +310,7 @@ class ConstituencyAnalytics
             if ($governorRole && $governorRole->leader) {
                 $governor = [
                     'id' => $governorRole->leader->id,
-                    'member' => [
-                        'id' => $governorRole->leader->member->id,
-                        'first_name' => $governorRole->leader->member->first_name,
-                        'last_name' => $governorRole->leader->member->last_name,
-                    ],
+                    'member' => $this->contact($governorRole->leader->member),
                 ];
             }
 
@@ -442,6 +436,27 @@ class ConstituencyAnalytics
             ->sortByDesc('date')
             ->values()
             ->all();
+    }
+
+    private function searchMembers(Builder $query, ?string $search): void
+    {
+        if ($search === null || trim($search) === '') {
+            return;
+        }
+
+        $term = '%' . trim($search) . '%';
+        $query->where(function ($q) use ($term) {
+            $q->where('first_name', 'like', $term)
+              ->orWhere('last_name', 'like', $term)
+              ->orWhere('phone_number', 'like', $term)
+              ->orWhere('email', 'like', $term);
+        });
+    }
+
+    /** Enough of a leader for their overseer to see a face and call them. */
+    private function contact(?Member $member): ?array
+    {
+        return $member ? $member->only(['id', 'first_name', 'last_name', 'picture', 'phone_number']) : null;
     }
 
     protected function cellGroupIdsFor(Group $constituency): array

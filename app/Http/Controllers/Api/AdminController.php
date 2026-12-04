@@ -12,6 +12,7 @@ use App\Models\Member;
 use App\Models\RoleDefinition;
 use App\Services\DomainScope;
 use App\Services\LeaderScopeService;
+use App\Services\MemberPhotoService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -233,6 +234,15 @@ class AdminController extends Controller
         $member->update($data);
 
         return $this->ok($member->fresh()->load('groups:id,name'));
+    }
+
+    /** Admins can also photograph a member who is in no group yet, as a new one may be. */
+    public function storeMemberPhoto(Request $request, MemberPhotoService $photos, int $id): JsonResponse
+    {
+        $member = $this->scopedMember($request, $id);
+        $request->validate(MemberPhotoService::RULES);
+
+        return $this->ok($photos->store($member, $request->file('photo')));
     }
 
     public function deactivateMember(Request $request, int $id): JsonResponse

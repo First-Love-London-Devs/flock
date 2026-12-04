@@ -38,7 +38,7 @@ class BishopController extends Controller
     {
         $perPage = (int) $request->query('per_page', 25);
 
-        return $this->ok($this->service->tenantWideMembers($perPage));
+        return $this->ok($this->service->tenantWideMembers($perPage, $request->query('search')));
     }
 
     /**

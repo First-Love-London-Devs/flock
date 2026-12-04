@@ -184,7 +184,9 @@ class AttendanceController extends Controller
     public function show(int $summaryId): JsonResponse
     {
         try {
-            $summary = AttendanceSummary::with(['attendances.member', 'submittedBy.member', 'group'])
+            // Visitors must be included: the app sends the whole register back
+            // when it is corrected, so any left out here were being deleted.
+            $summary = AttendanceSummary::with(['attendances.member', 'nonMemberAttendances.nonMember', 'submittedBy.member', 'group'])
                 ->findOrFail($summaryId);
 
             if (!$this->scope->canAccessGroup($summary->group_id)) {
