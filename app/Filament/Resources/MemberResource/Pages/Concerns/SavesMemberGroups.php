@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\MemberResource\Pages\Concerns;
 
-use App\Models\Group;
+use App\Filament\Resources\MemberResource;
 use App\Models\User;
 
 /**
@@ -88,10 +88,6 @@ trait SavesMemberGroups
     /** The bacentas this form's picker offers, so clearing one can be honoured. */
     private static function pickableGroupIds(): array
     {
-        return Group::query()
-            ->whereHas('groupType', fn ($q) => $q->where('tracks_attendance', true)
-                ->whereRaw('LOWER(slug) != ?', ['basonta']))
-            ->pluck('id')
-            ->all();
+        return MemberResource::bacentas()->pluck('id')->all();
     }
 }

@@ -140,6 +140,30 @@ class Group extends Model
         return $this->ancestors()->pluck('id')->contains($groupId);
     }
 
+    /**
+     * The gathering service each group sits in, as group id => name.
+     *
+     * Built from one query because tables ask for it on every row. A group
+     * that is itself a gathering service maps to its own name.
+     *
+     * @return array<int, string>
+     */
+    public static function gatheringServiceNames(): array
+    {
+        $groups = static::with('groupType:id,slug')->get(['id', 'name', 'parent_id', 'group_type_id'])->keyBy('id');
+
+        return $groups->map(function (Group $group) use ($groups) {
+            for ($depth = 0; $group && $depth < 20; $depth++) {
+                if ($group->groupType?->slug === 'gathering-service') {
+                    return $group->name;
+                }
+                $group = $groups->get($group->parent_id);
+            }
+
+            return null;
+        })->filter()->all();
+    }
+
     public function getTotalMembersCountAttribute(): int
     {
         return Member::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $this->allGroupIds()))->count();

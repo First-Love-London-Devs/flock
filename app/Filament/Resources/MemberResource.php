@@ -171,25 +171,20 @@ class MemberResource extends Resource
                             ->searchable()
                             ->preload()
                             ->dehydrated(false)
-                            ->options(fn () => Group::query()
-                                ->whereHas('groupType', fn ($q) => $q->where('tracks_attendance', true)
-                                    ->whereRaw('LOWER(slug) != ?', ['basonta']))
-                                ->orderBy('name')
-                                ->pluck('name', 'id'))
+                            ->options(fn () => static::bacentas()->orderBy('name')->pluck('name', 'id'))
                             ->afterStateHydrated(function (Forms\Components\Select $component, ?Member $record) {
                                 if (! $record) {
                                     return;
                                 }
+                                // Only what the picker can name: a gathering
+                                // service in here showed as a bare number.
                                 $component->state(
-                                    $record->groups()
-                                        ->whereHas('groupType', fn ($q) => $q->whereRaw('LOWER(slug) != ?', ['basonta']))
+                                    $record->groups()->whereIn('groups.id', static::bacentas()->select('id'))
                                         ->pluck('groups.id')->all()
                                 );
                             })
                             ->saveRelationshipsUsing(function (Member $record, $state) {
-                                $managed = Group::query()
-                                    ->whereHas('groupType', fn ($q) => $q->whereRaw('LOWER(slug) != ?', ['basonta']))
-                                    ->pluck('id');
+                                $managed = static::bacentas()->pluck('id');
                                 $record->groups()->detach($managed->all());
                                 $selected = collect($state ?? [])
                                     ->map(fn ($v) => (int) $v)
@@ -257,6 +252,13 @@ class MemberResource extends Resource
             ]);
     }
 
+    /** The groups the Bacenta picker offers, and so the only ones it may change. */
+    public static function bacentas(): Builder
+    {
+        return Group::query()->whereHas('groupType', fn ($q) => $q->where('tracks_attendance', true)
+            ->whereRaw('LOWER(slug) != ?', ['basonta']));
+    }
+
     public static function getAdditionalFieldsConfig(): array
     {
         try {
@@ -291,7 +293,10 @@ class MemberResource extends Resource
 
     public static function table(Table $table): Table
     {
+        $services = null;
+
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['groups', 'leader']))
             ->columns([
                 Tables\Columns\ImageColumn::make('picture')
                     ->label('')
@@ -304,6 +309,14 @@ class MemberResource extends Resource
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('phone_number'),
+                Tables\Columns\TextColumn::make('gathering_service')
+                    ->label('Gathering service')
+                    ->getStateUsing(function (Member $record) use (&$services) {
+                        $services ??= Group::gatheringServiceNames();
+
+                        return $record->groups->map(fn (Group $group) => $services[$group->id] ?? null)
+                            ->filter()->unique()->implode(', ');
+                    }),
                 Tables\Columns\TextColumn::make('member_type')
                     ->label('Type')
                     ->badge(),

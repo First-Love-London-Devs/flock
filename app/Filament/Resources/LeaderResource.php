@@ -21,7 +21,8 @@ class LeaderResource extends Resource
     /* A leader belongs to the tree through the groups their active roles
        are attached to.
 
-       Unplaced leaders, meaning no role or a role pointing at no group, are
+       Unplaced leaders, meaning no role or a role pointing at no group (or at
+       one since deleted, which hid twelve Swiss leaders), are
        the awkward case. Showing them to everybody put thirteen Belgian
        leaders in Switzerland's list, which is a leak. Hiding them made six
        Swiss leaders invisible to the admin who had just created them.
@@ -41,7 +42,7 @@ class LeaderResource extends Resource
 
         $unplaced = fn ($q) => $q->whereDoesntHave(
             'leaderRoles',
-            fn ($r) => $r->whereNotNull('group_id'),
+            fn ($r) => $r->whereHas('group'),
         );
 
         /* The tenant-wide account is not unplaced, it is everywhere.
