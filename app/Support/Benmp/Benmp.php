@@ -58,6 +58,13 @@ class Benmp
         return $region === '' ? null : $region;
     }
 
+    /** Bank accounts for this form, by area (config/benmp.php). */
+    public static function bankAccounts(): array
+    {
+        // Not a dotted config key: the host has dots in it.
+        return config('benmp.bank_accounts')[self::domain() ?? ''] ?? [];
+    }
+
     /** @return string[] */
     public static function gatheringServices(): array
     {
