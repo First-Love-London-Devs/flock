@@ -122,7 +122,13 @@ class Member extends Model
             return $this->picture;
         }
 
-        return 'https://ui-avatars.com/api/?name='.urlencode($this->full_name).'&background=random';
+        // Send only initials to the third-party placeholder service, never the full name.
+        $initials = collect([$this->first_name, $this->last_name])
+            ->filter()
+            ->map(fn ($part) => mb_strtoupper(mb_substr(trim($part), 0, 1)))
+            ->implode(' ');
+
+        return 'https://ui-avatars.com/api/?name='.urlencode($initials ?: '?').'&background=random';
     }
 
     public function scopeActive($query)
