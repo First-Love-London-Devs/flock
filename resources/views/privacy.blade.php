@@ -17,7 +17,7 @@
         <ul>
             <li><strong>Account Information:</strong> Name, email address, phone number, and login credentials when you create an account.</li>
             <li><strong>Member Data:</strong> Names, contact details, dates of birth, gender, marital status, and other profile information entered by church administrators for church management purposes.</li>
-            <li><strong>Photos:</strong> Profile photos of members, taken with the camera or chosen from the photo library by a leader or administrator. Photos are used only to show who a member is inside Flock. They are stored securely, visible only to signed-in users of the same church, never used for advertising and never shared with third parties. A photo can be removed at any time.</li>
+            <li><strong>Photos:</strong> Profile photos of members, taken with the camera or chosen from the photo library by a leader or administrator. Photos are used only to show who a member is inside Flock. They are stored on our servers, are never used for advertising and are never sold or shared with third parties. A photo can be removed at any time.</li>
             <li><strong>Attendance Records:</strong> Date, group, and attendance status submitted through the platform.</li>
             <li><strong>Usage Data:</strong> Information about how you interact with our platform, including device information and access logs.</li>
         </ul>
@@ -52,7 +52,7 @@
 
     <div class="section">
         <h2>Third-Party Services</h2>
-        <p>We do not sell, trade, or otherwise transfer your personal information to third parties. We do not use your email address or any other personal information for advertising, and we do not show third-party advertising. We may use trusted third-party services for hosting, analytics, and push notifications, all of which are bound by their own privacy policies.</p>
+        <p>We do not sell, trade, or otherwise transfer your personal information to third parties, except to the service providers described below. We do not use your email address or any other personal information for advertising, and we do not show third-party advertising. We may use trusted third-party services for hosting, analytics, and push notifications, all of which are bound by their own privacy policies. In the church web admin, members without a photo are shown with a placeholder picture of their initials, which is fetched from ui-avatars.com; only the member's initials are sent to that service.</p>
     </div>
 
     <div class="section">
