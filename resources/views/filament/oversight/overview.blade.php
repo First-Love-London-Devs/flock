@@ -22,7 +22,7 @@
                 <p class="ov-sub">
                     {{ $total }} {{ \Illuminate\Support\Str::plural('church', $total) }}
                     @if ($this->network !== null) in {{ collect($d['networks'])->firstWhere('id', $this->network)['name'] ?? 'this network' }} @else across every network @endif
-                    · week of Sunday {{ now()->startOfWeek(\Carbon\Carbon::SUNDAY)->format('j M') }}
+                    · {{ \App\Filament\Pages\Oversight\OversightPage::reportWeekLabel() }}
                 </p>
                 @include('filament.oversight.partials.legend')
             </div>

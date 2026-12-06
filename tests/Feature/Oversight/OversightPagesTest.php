@@ -183,24 +183,41 @@ class OversightPagesTest extends TestCase
         $this->assertSame([], \App\Support\Oversight\LeaderOptions::search('  '));
     }
 
-    public function test_set_schedule_sends_the_schedule_form_fields(): void
+    public function test_set_schedule_sends_every_service_as_a_list(): void
     {
         $this->overseer();
+        $undoRepeaterFake = \Filament\Forms\Components\Repeater::fake();
         $role = \App\Models\RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-x', 'permission_level' => 40, 'is_active' => true]);
 
         Livewire::withQueryParams(['church' => 102])->test(Church::class)->call('load')
-            ->callAction('setSchedule', data: [
-                'role_definition_id' => $role->id, 'day_of_week' => 0, 'start_time' => '10:30', 'end_time' => '14:00', 'is_active' => true,
-            ], arguments: ['groupId' => 102])
+            ->callAction('setSchedule', data: ['services' => [
+                ['day_of_week' => 0, 'start_time' => '10:30', 'end_time' => '14:00', 'role_definition_id' => $role->id],
+                ['day_of_week' => 3, 'start_time' => '19:00', 'end_time' => '21:30', 'role_definition_id' => $role->id],
+            ]], arguments: ['groupId' => 102])
             ->assertHasNoActionErrors()
             ->assertNotified('Schedule saved.');
 
-        [$method, [$groupId, $schedule]] = $this->fixes->calls[0];
-        $this->assertSame('updateSchedule', $method);
-        $this->assertSame(102, $groupId);
-        $this->assertSame($role->id, (int) $schedule['role_definition_id']);
-        $this->assertSame(0, (int) $schedule['day_of_week']);
-        $this->assertStringStartsWith('10:30', $schedule['start_time']);
+        $this->assertSame([['updateSchedule', [102, [
+            ['day_of_week' => 0, 'start_time' => '10:30', 'end_time' => '14:00', 'role_definition_id' => $role->id],
+            ['day_of_week' => 3, 'start_time' => '19:00', 'end_time' => '21:30', 'role_definition_id' => $role->id],
+        ]]]], $this->fixes->calls);
+        $undoRepeaterFake();
+    }
+
+    public function test_set_schedule_wants_the_end_after_the_start(): void
+    {
+        $this->overseer();
+        $undoRepeaterFake = \Filament\Forms\Components\Repeater::fake();
+        $role = \App\Models\RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-y', 'permission_level' => 40, 'is_active' => true]);
+
+        Livewire::withQueryParams(['church' => 102])->test(Church::class)->call('load')
+            ->callAction('setSchedule', data: ['services' => [
+                ['day_of_week' => 0, 'start_time' => '14:00', 'end_time' => '10:00', 'role_definition_id' => $role->id],
+            ]], arguments: ['groupId' => 102])
+            ->assertHasActionErrors();
+
+        $this->assertSame([], $this->fixes->calls);
+        $undoRepeaterFake();
     }
 
     public function test_add_contact_sends_only_what_was_filled_in(): void

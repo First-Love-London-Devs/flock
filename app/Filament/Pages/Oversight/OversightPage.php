@@ -46,6 +46,18 @@ abstract class OversightPage extends Page
         $this->ready = true;
     }
 
+    /**
+     * The report week, Monday to Sunday: the week holding the most recent
+     * Sunday on or before today (the same week OversightReport uses).
+     */
+    public static function reportWeekLabel(): string
+    {
+        $sunday = now()->isSunday() ? now()->startOfDay() : now()->previous(\Carbon\Carbon::SUNDAY);
+        $monday = $sunday->copy()->subDays(6);
+
+        return 'week of Monday '.$monday->format('j M').' to Sunday '.$sunday->format('j M');
+    }
+
     protected function report(): object
     {
         return app(self::REPORT);
@@ -116,12 +128,12 @@ abstract class OversightPage extends Page
             ->size('sm')
             ->color('gray')
             ->modalHeading(fn (array $arguments) => 'Set the attendance times for '.($arguments['name'] ?? 'this church'))
-            ->modalDescription('Leaders are reminded to send attendance in this window. The change is logged with your name.')
+            ->modalDescription('These replace the church\'s current attendance times, so add every service. Leaders are reminded in each window. The change is logged with your name.')
             ->modalSubmitActionLabel('Save schedule')
             ->form(ScheduleForm::fields())
             ->action(fn (Action $action, array $arguments, array $data) => $this->runFix(
                 $action,
-                fn ($fixes) => $fixes->updateSchedule((int) $arguments['groupId'], $data),
+                fn ($fixes) => $fixes->updateSchedule((int) $arguments['groupId'], ScheduleForm::toSchedule($data)),
             ));
     }
 

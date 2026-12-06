@@ -25,7 +25,7 @@
                                 <th>Network</th>
                                 <th>Sunday</th>
                                 <th>Midweek</th>
-                                @foreach ($d['weeks'] as $w)<th class="ov-num" title="Week of Sunday {{ \Carbon\Carbon::parse($w)->format('j M') }}">{{ \Carbon\Carbon::parse($w)->format('j M') }}</th>@endforeach
+                                @foreach ($d['weeks'] as $w)<th class="ov-num" title="Week starting Monday {{ \Carbon\Carbon::parse($w)->format('j M') }}">{{ \Carbon\Carbon::parse($w)->format('j M') }}</th>@endforeach
                                 <th><span class="sr-only">Open</span></th>
                             </tr>
                         </thead>
