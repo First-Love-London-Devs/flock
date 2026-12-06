@@ -124,6 +124,11 @@ class TenancyServiceProvider extends ServiceProvider
             if (file_exists(base_path('routes/tenant.php'))) {
                 Route::namespace(static::$controllerNamespace)
                     ->group(base_path('routes/tenant.php'));
+
+                // These load after the router indexed route names, so without
+                // this route('leader.password.edit') and friends do not resolve.
+                Route::getRoutes()->refreshNameLookups();
+                Route::getRoutes()->refreshActionLookups();
             }
         });
     }

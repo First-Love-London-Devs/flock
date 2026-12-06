@@ -127,7 +127,7 @@ class OversightActions
 
         $rows = Validator::make(['schedule' => $schedule], [
             'schedule' => ['required', 'array', 'min:1', 'max:14'],
-            ...collect(AttendanceSchedule::rules())->mapWithKeys(fn ($rule, $field) => ["schedule.*.{$field}" => $rule])->all(),
+            ...AttendanceSchedule::rules('schedule.*.'),
         ], [
             'schedule.required' => 'Add at least one service time.',
             'schedule.*.end_time.after' => 'Each service must end after it starts.',
