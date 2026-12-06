@@ -495,7 +495,7 @@ class OversightReport
             $row = ['leader_id' => (int) $leaderId, 'name' => $this->leaderName($leader), 'group' => $groupName,
                 'login_link_sent_at' => $this->iso($leader->login_link_sent_at)];
 
-            $signedIn = $leader->last_login_at !== null || isset($this->tokenHolders()[$leaderId]);
+            $signedIn = $this->lastSignedInAt($leader) !== null;
 
             if (! $leader->is_active) {
                 $lists['no_login'][] = $row;
@@ -1022,13 +1022,24 @@ class OversightReport
         return null;
     }
 
-    /** @return array<int, true> leader ids that hold an app token */
-    private function tokenHolders(): array
+    /**
+     * When a leader last signed in: last_login_at, or failing that the newest
+     * app token they hold (its last_used_at, else created_at). Leaders who
+     * signed in before last_login_at existed only have a token, and must not
+     * show as "never signed in". Null = neither.
+     */
+    private function lastSignedInAt(object $leader): ?Carbon
     {
-        return $this->cache['tokens'] ??= DB::table('personal_access_tokens')
-            ->where('tokenable_type', (new Leader)->getMorphClass())
-            ->distinct()->pluck('tokenable_id')
-            ->mapWithKeys(fn ($id) => [(int) $id => true])->all();
+        $login = $leader->last_login_at ? Carbon::parse($leader->last_login_at) : null;
+        $token = $this->tokenTimes()[(int) $leader->id] ?? null;
+
+        return ($login && $token) ? ($login->gt($token) ? $login : $token) : ($login ?? $token);
+    }
+
+    /** @return array<int, Carbon> leader id => newest app token use (or creation) */
+    private function tokenTimes(): array
+    {
+        return $this->cache['tokens'] ??= Leader::newestTokenTimes();
     }
 
     /** @return array<int, true> leader ids with an active push token */

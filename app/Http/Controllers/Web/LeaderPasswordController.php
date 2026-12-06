@@ -15,7 +15,8 @@ use Illuminate\Validation\Rules\Password;
  * The link is a Laravel signed URL that expires after LINK_MINUTES, and it
  * carries a fingerprint of the leader's current password hash, so it stops
  * working the moment the password changes: once used, it is dead. Nobody but
- * the leader ever sees or chooses the password.
+ * the leader ever sees or chooses the password. Setting it signs the leader
+ * out of every app session they had, so a lost phone stops working.
  */
 class LeaderPasswordController extends Controller
 {
@@ -50,9 +51,16 @@ class LeaderPasswordController extends Controller
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
+        // Signing out every old session (a lost phone) below must not make a
+        // leader who signed in before last_login_at existed look brand new.
+        $found->last_login_at ??= Leader::newestTokenTimes([$found->id])[$found->id] ?? null;
+
         $found->password = $data['password']; // hashed by the model
         $found->is_active = true;
         $found->save();
+
+        // New password, so any app still signed in under the old one is out.
+        $found->tokens()->delete();
 
         activity('oversight')->performedOn($found)->causedBy($found)->log('Leader set their password from a login link');
 

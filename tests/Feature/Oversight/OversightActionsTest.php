@@ -215,6 +215,37 @@ class OversightActionsTest extends TestCase
         $this->get($late)->assertForbidden();
     }
 
+    public function test_setting_a_password_from_the_link_signs_out_every_old_app_session(): void
+    {
+        $this->withoutMiddleware([InitializeTenancyByDomain::class, PreventAccessFromCentralDomains::class]);
+        // Signed in before last_login_at existed: only a token says so.
+        $this->spare->forceFill(['last_login_at' => null])->saveQuietly();
+        $old = $this->spare->createToken('api-token');
+        $old->accessToken->forceFill(['created_at' => now()->subWeeks(3), 'last_used_at' => now()->subDays(2)])->save();
+        $other = $this->spare->createToken('api-token')->plainTextToken;
+        $bystander = $this->antwerp['pastor']->createToken('api-token')->plainTextToken;
+        auth()->logout();
+
+        $this->withToken($old->plainTextToken)->getJson('/api/v1/groups')->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->post(LeaderPasswordController::linkFor($this->spare),
+            ['password' => 'a-good-one-42', 'password_confirmation' => 'a-good-one-42'])->assertOk();
+
+        $this->assertSame(0, $this->spare->tokens()->count());
+        foreach ([$old->plainTextToken, $other] as $token) {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($token)->getJson('/api/v1/groups')->assertUnauthorized();
+        }
+        // Other leaders keep their sessions.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($bystander)->getJson('/api/v1/groups')->assertOk();
+
+        // They still count as having signed in: the newest token use (the
+        // request above, just now) is kept on the leader.
+        $this->assertEquals(now()->toDateTimeString(), $this->spare->fresh()->last_login_at->toDateTimeString());
+    }
+
     public function test_update_schedule_replaces_the_streams_times(): void
     {
         $this->actingAs($this->overseer());

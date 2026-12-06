@@ -239,6 +239,26 @@ class OversightReportTest extends TestCase
         $this->assertSame(1, LeaderRole::query()->needsFixing()->count());
     }
 
+    public function test_on_day_one_only_leaders_with_no_login_time_and_no_app_token_are_never_signed_in(): void
+    {
+        // last_login_at is new, so nobody has one yet.
+        $used = $this->person('Uma', [], signedIn: false);
+        $used->createToken('api-token')->accessToken->forceFill(['created_at' => now()->subMonths(6), 'last_used_at' => now()->subDay()])->save();
+        $unused = $this->person('Ike', [], signedIn: false);
+        $unused->createToken('api-token');
+        $never = $this->person('Ned', [], app: false, signedIn: false);
+
+        $this->bacenta('Uno', $this->hamburgStream, $used);
+        $this->bacenta('Dos', $this->hamburgStream, $unused);
+        $this->bacenta('Tres', $this->hamburgStream, $never);
+        $this->today();
+
+        $leaders = $this->report()->churchLeaders($this->hamburg->id);
+
+        $this->assertSame([$never->id], array_column($leaders['never_logged_in'], 'leader_id'));
+        $this->assertSame([], $leaders['no_app']);
+    }
+
     public function test_leaders_light_is_amber_for_never_signed_in_only(): void
     {
         $this->bacenta('Late', $this->antwerp['stream'], $this->person('Lia', [], app: false, signedIn: false));
