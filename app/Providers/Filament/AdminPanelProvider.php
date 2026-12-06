@@ -30,8 +30,8 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->brandName(fn () => Setting::get('church_name', 'Flock'))
-            ->brandLogo(fn () => view('filament.brand', ['dark' => false]))
-            ->darkModeBrandLogo(fn () => view('filament.brand', ['dark' => true]))
+            ->brandLogo(fn () => view('filament.brand'))
+            ->favicon(asset('images/flock-logo-128.png'))
             ->darkMode()
             ->sidebarCollapsibleOnDesktop()
             ->colors(fn () => [

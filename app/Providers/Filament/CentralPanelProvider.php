@@ -30,6 +30,7 @@ class CentralPanelProvider extends PanelProvider
                 ? 'Flock Admin — ' . $tenant->church_name
                 : 'Flock Admin'
             )
+            ->favicon(asset('images/flock-logo-128.png'))
             ->darkMode()
             ->sidebarCollapsibleOnDesktop()
             ->colors([

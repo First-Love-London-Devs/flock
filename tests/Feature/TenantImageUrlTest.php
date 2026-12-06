@@ -57,7 +57,7 @@ class TenantImageUrlTest extends TestCase
         $this->assertNull(Setting::fileUrl('church_logo_dark'));
     }
 
-    public function test_branding_api_and_admin_brand_use_the_working_logo_link(): void
+    public function test_branding_api_uses_the_working_logo_link(): void
     {
         $this->enterChurch();
         Setting::set('church_name', 'AGAPE');
@@ -69,8 +69,21 @@ class TenantImageUrlTest extends TestCase
             ->assertJsonPath('data.logo', url('/tenancy/assets/branding/logo.jpeg'))
             ->assertJsonPath('data.logo_dark', null);
 
-        $html = view('filament.brand', ['dark' => false])->render();
-        $this->assertStringContainsString('src="'.url('/tenancy/assets/branding/logo.jpeg').'"', $html);
-        $this->assertStringNotContainsString('src="/storage/', $html);
+    }
+
+    public function test_admin_sidebar_shows_the_flock_logo_beside_the_church_name(): void
+    {
+        $this->enterChurch();
+        Setting::set('church_name', 'AGAPE');
+
+        // With or without the church's own logo, the sidebar shows the Flock logo.
+        foreach (['', '/storage/branding/logo.jpeg'] as $logo) {
+            Setting::set('church_logo', $logo);
+            $html = view('filament.brand')->render();
+            $this->assertStringContainsString('src="'.asset('images/flock-logo-128.png').'"', $html);
+            $this->assertStringContainsString('AGAPE', $html);
+            $this->assertStringNotContainsString('branding/logo.jpeg', $html);
+        }
+        $this->assertFileExists(public_path('images/flock-logo-128.png'));
     }
 }
