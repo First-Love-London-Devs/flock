@@ -78,16 +78,16 @@
                             <span class="ov-muted" style="font-weight:400">{{ count($group['churches']) }} {{ \Illuminate\Support\Str::plural('church', count($group['churches'])) }}</span>
                         </div>
                         <div class="ov-table-wrap">
-                            <table class="ov-table">
+                            <table class="ov-table" style="table-layout:fixed;min-width:60rem">
                                 <thead>
                                     <tr>
-                                        <th style="width:16%">Church</th>
-                                        <th style="width:22%">Setup</th>
-                                        <th style="width:22%">Leaders</th>
-                                        <th style="width:18%">Attendance this week</th>
-                                        <th>Sunday</th>
-                                        <th>Midweek</th>
-                                        <th>Last 6 Sundays</th>
+                                        <th style="width:15%">Church</th>
+                                        <th style="width:21%">Setup</th>
+                                        <th style="width:21%">Leaders</th>
+                                        <th style="width:17%">Attendance this week</th>
+                                        <th style="width:8%">Sunday</th>
+                                        <th style="width:8%">Midweek</th>
+                                        <th style="width:10%">Last 6 Sundays</th>
                                     </tr>
                                 </thead>
                                 <tbody>

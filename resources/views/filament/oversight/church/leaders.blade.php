@@ -29,7 +29,7 @@
     </div>
 </div>
 
-<div class="ov-grid-2">
+<div class="ov-grid-wide">
     <div class="ov-card">
         <div class="ov-card-head">
             <h3>Leaders to follow up</h3>

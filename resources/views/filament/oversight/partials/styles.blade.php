@@ -10,7 +10,7 @@
     .ov-card-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--ov-line); flex-wrap: wrap; }
     .ov-card-head h3 { font-weight: 600; font-size: 1rem; display: flex; align-items: center; gap: .5rem; }
     .ov-card-foot { padding: .75rem 1.25rem; border-top: 1px solid var(--ov-line); font-size: .8125rem; color: var(--ov-muted); }
-    .ov-stats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+    .ov-stats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
     .ov-stat { padding: 1.1rem 1.25rem; }
     .ov-stat-label { font-size: .875rem; color: var(--ov-muted); }
     .ov-stat-value { font-size: 1.875rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: .25rem; }
@@ -41,7 +41,7 @@
     .ov-table-wrap { overflow-x: auto; }
     .ov-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
     .ov-table th { text-align: left; font-weight: 600; font-size: .8125rem; color: var(--ov-muted); padding: .625rem 1.25rem; background: var(--ov-soft); border-bottom: 1px solid var(--ov-line); white-space: nowrap; }
-    .ov-table td { padding: .75rem 1.25rem; border-bottom: 1px solid var(--ov-line); vertical-align: top; }
+    .ov-table td { padding: .75rem 1.25rem; border-bottom: 1px solid var(--ov-line); vertical-align: middle; }
     .ov-table tr:last-child td { border-bottom: 0; }
     .ov-table tr.ov-click { cursor: pointer; }
     .ov-table tr.ov-click:hover td { background: var(--ov-soft); }
@@ -77,7 +77,10 @@
     .ov-crumb { font-size: .875rem; color: var(--ov-muted); }
     .ov-crumb a:hover { text-decoration: underline; }
     .ov-link { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-    .ov-right { text-align: right; }
+    .ov-right, .ov-table .ov-right { text-align: right; }
+    .ov-table td.ov-right, .ov-table td.ov-name { white-space: nowrap; }
+    .ov-grid-wide { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 1100px) { .ov-grid-wide { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); } }
     .ov-search { min-width: 15rem; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 </style>
