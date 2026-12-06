@@ -71,6 +71,11 @@ class Church extends OversightPage
         return $this->ready ? $this->summary()['name'] : 'Church';
     }
 
+    public function getSubheading(): ?string
+    {
+        return static::scopeLabel();
+    }
+
     public function getBreadcrumbs(): array
     {
         return [

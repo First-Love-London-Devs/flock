@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HiddenFromOverseers;
-
+use App\Filament\Concerns\HiddenFromOversight;
 use App\Models\Setting;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -14,20 +13,29 @@ use Filament\Pages\Page;
 
 class Branding extends Page implements HasForms
 {
-    use HiddenFromOverseers;
+    use HiddenFromOversight;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-paint-brush';
+
     protected static ?string $navigationGroup = 'Settings';
+
     protected static ?string $navigationLabel = 'Branding';
+
     protected static ?string $title = 'Branding';
+
     protected static string $view = 'filament.pages.branding';
 
     public ?string $church_name = '';
+
     public ?string $church_tagline = '';
+
     public ?string $color_primary = '';
+
     public ?string $color_secondary = '';
+
     public ?array $church_logo = [];
+
     public ?array $church_logo_dark = [];
 
     public function mount(): void
@@ -102,8 +110,8 @@ class Branding extends Page implements HasForms
         $logo = collect($data['church_logo'] ?? [])->first();
         $logoDark = collect($data['church_logo_dark'] ?? [])->first();
 
-        Setting::set('church_logo', $logo ? '/storage/' . $logo : '');
-        Setting::set('church_logo_dark', $logoDark ? '/storage/' . $logoDark : '');
+        Setting::set('church_logo', $logo ? '/storage/'.$logo : '');
+        Setting::set('church_logo_dark', $logoDark ? '/storage/'.$logoDark : '');
 
         Notification::make()
             ->title('Branding updated')

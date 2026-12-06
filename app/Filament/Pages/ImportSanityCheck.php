@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HiddenFromOverseers;
-
+use App\Filament\Concerns\HiddenFromOversight;
 use App\Services\MemberImportSanityChecker;
 use App\Support\MemberImportFileParser;
 use Filament\Forms;
@@ -17,18 +16,25 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ImportSanityCheck extends Page implements HasForms
 {
-    use HiddenFromOverseers;
+    use HiddenFromOversight;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-check';
+
     protected static ?string $navigationGroup = 'People';
+
     protected static ?string $navigationLabel = 'Import Sanity Check';
+
     protected static ?int $navigationSort = 90;
+
     protected static ?string $title = 'Import Sanity Check';
+
     protected static string $view = 'filament.pages.import-sanity-check';
 
     public ?array $data = [];
+
     public ?array $report = null;
+
     public ?array $parsedRows = null;
 
     public function mount(): void

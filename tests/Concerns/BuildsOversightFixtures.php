@@ -180,10 +180,20 @@ trait BuildsOversightFixtures
         return compact('church', 'stream', 'bacentas', 'pastor', 'admin');
     }
 
-    protected function overseer(): User
+    /** A login with the zone-wide Oversight role. */
+    protected function oversight(): User
     {
-        $user = User::create(['name' => 'Overseer', 'email' => 'overseer@example.test', 'password' => 'password']);
-        $user->forceFill(['is_overseer' => true])->save();
+        $user = User::create(['name' => 'Oversight', 'email' => 'oversight@example.test', 'password' => 'password']);
+        $user->forceFill(['oversight_role' => User::OVERSIGHT])->save();
+
+        return $user;
+    }
+
+    /** An Overseer (bishop) over the churches under $scope. */
+    protected function overseerOf(Group $scope): User
+    {
+        $user = User::create(['name' => 'Bishop', 'email' => 'bishop'.$scope->id.'@example.test', 'password' => 'password']);
+        $user->forceFill(['oversight_role' => User::OVERSEER, 'scope_group_id' => $scope->id])->save();
 
         return $user;
     }

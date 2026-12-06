@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HiddenFromOverseers;
-
+use App\Filament\Concerns\HiddenFromOversight;
 use App\Support\DeletedRecords;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -20,7 +19,7 @@ use Livewire\Attributes\Locked;
 /** Everything that has been deleted, with a way to put it back. */
 class Deleted extends Page implements HasTable
 {
-    use HiddenFromOverseers;
+    use HiddenFromOversight;
     use InteractsWithTable;
 
     protected static ?string $navigationIcon = 'heroicon-o-trash';

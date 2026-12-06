@@ -6,7 +6,8 @@ use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 
 /**
- * Every church in the zone, grouped by network, worst first.
+ * Every church in reach (the whole zone for Oversight, their own churches for
+ * an Overseer), grouped by network, worst first.
  *
  * Three lights per church (setup, leaders, attendance), each with an icon,
  * words and the reasons, so nobody has to read colour alone.
@@ -37,6 +38,11 @@ class Overview extends OversightPage
     public string $search = '';
 
     public const RANK = ['red' => 0, 'amber' => 1, 'green' => 2];
+
+    public function getSubheading(): ?string
+    {
+        return static::scopeLabel();
+    }
 
     public function setNetwork(?int $network): void
     {

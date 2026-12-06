@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HiddenFromOverseers;
-
+use App\Filament\Concerns\HiddenFromOversight;
 use App\Models\Setting;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -14,13 +13,17 @@ use Filament\Pages\Page;
 
 class MemberFields extends Page implements HasForms
 {
-    use HiddenFromOverseers;
+    use HiddenFromOversight;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-adjustments-horizontal';
+
     protected static ?string $navigationGroup = 'Settings';
+
     protected static ?string $navigationLabel = 'Member Fields';
+
     protected static ?string $title = 'Additional Member Fields';
+
     protected static string $view = 'filament.pages.member-fields';
 
     public ?array $fields = [];

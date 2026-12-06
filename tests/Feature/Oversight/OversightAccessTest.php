@@ -29,16 +29,17 @@ use Tests\Concerns\BuildsOversightFixtures;
 use Tests\TestCase;
 
 /**
- * An Overseer gets the Oversight pages and People > Roles, and nothing else:
+ * The Oversight role gets the Oversight pages and People > Roles, and nothing else:
  * no deleting or restoring, no attendance numbers, no groups, no settings,
  * branding, BENMP, camp or imports, no admin accounts.
  */
-class OverseerAccessTest extends TestCase
+class OversightAccessTest extends TestCase
 {
     use BuildsOversightFixtures;
 
     private array $antwerp;
 
+    /** The zone-wide Oversight login (the property name predates the split). */
     private User $overseer;
 
     protected function setUp(): void
@@ -47,7 +48,7 @@ class OverseerAccessTest extends TestCase
         $this->seedOversightTypes();
         $this->antwerp = $this->healthyChurch('Antwerp', $this->country('Belgium'));
         $this->today();
-        $this->overseer = $this->overseer();
+        $this->overseer = $this->oversight();
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
@@ -57,13 +58,13 @@ class OverseerAccessTest extends TestCase
         parent::tearDown();
     }
 
-    /** Pages an Overseer may open: the Oversight group (Weaver's pages) and nothing else. */
+    /** Pages Oversight may open: the Oversight group (Weaver's pages) and nothing else. */
     private function overseerMayOpen(string $page): bool
     {
         return method_exists($page, 'getNavigationGroup') && $page::getNavigationGroup() === 'Oversight';
     }
 
-    public function test_every_resource_but_roles_is_closed_to_an_overseer(): void
+    public function test_every_resource_but_roles_is_closed_to_oversight(): void
     {
         Setting::set('camp_enabled', true);
         $this->actingAs($this->overseer);
@@ -80,7 +81,7 @@ class OverseerAccessTest extends TestCase
         }
     }
 
-    public function test_every_custom_page_outside_oversight_is_closed_to_an_overseer(): void
+    public function test_every_custom_page_outside_oversight_is_closed_to_oversight(): void
     {
         $this->actingAs($this->overseer);
 
@@ -106,7 +107,7 @@ class OverseerAccessTest extends TestCase
         }
     }
 
-    public function test_closed_pages_refuse_an_overseer_who_types_the_url(): void
+    public function test_closed_pages_refuse_oversight_who_types_the_url(): void
     {
         $this->actingAs($this->overseer);
         $member = $this->antwerp['pastor']->member;
@@ -130,7 +131,7 @@ class OverseerAccessTest extends TestCase
         }
     }
 
-    public function test_an_overseer_cannot_delete_restore_move_or_change_numbers(): void
+    public function test_oversight_cannot_delete_restore_move_or_change_numbers(): void
     {
         $full = $this->admin();
         $group = $this->antwerp['bacentas'][0];
@@ -166,13 +167,12 @@ class OverseerAccessTest extends TestCase
         $this->assertTrue(Gate::forUser($this->admin())->allows('oversee'));
         $this->assertTrue(Gate::forUser($this->overseer)->allows('oversee'));
 
-        // An Overseer with a scope still sees the whole tenant.
-        $this->overseer->update(['scope_group_id' => $this->antwerp['church']->id]);
-        $this->assertTrue(Gate::forUser($this->overseer->fresh())->allows('oversee'));
+        // An Overseer (bishop) is let in too; the pages and fixes confine them.
+        $this->assertTrue(Gate::forUser($this->overseerOf($this->antwerp['church']))->allows('oversee'));
         $this->assertFalse(Gate::forUser($this->antwerp['pastor'])->allows('oversee'));
     }
 
-    public function test_an_overseer_gives_changes_and_removes_group_roles(): void
+    public function test_oversight_gives_changes_and_removes_group_roles(): void
     {
         $leader = $this->person('Ria');
         $this->actingAs($this->overseer);
@@ -191,13 +191,13 @@ class OverseerAccessTest extends TestCase
         $page->callTableAction('delete', $role);
         $this->assertSoftDeleted($role);
 
-        // Each change is on record, with the Overseer as causer.
+        // Each change is on record, with the Oversight login as causer.
         $logged = Activity::where('subject_type', LeaderRole::class)->where('subject_id', $role->id)->get();
         $this->assertSame(['created', 'updated', 'deleted'], $logged->pluck('event')->all());
         $this->assertTrue($logged->every(fn ($a) => $a->causer?->is($this->overseer)));
     }
 
-    public function test_an_overseer_fixes_a_role_that_needs_fixing(): void
+    public function test_oversight_fixes_a_role_that_needs_fixing(): void
     {
         $leader = $this->person('Fix');
         $gone = $this->bacenta('Gone', $this->antwerp['stream']);
@@ -215,7 +215,7 @@ class OverseerAccessTest extends TestCase
         $this->assertSame(0, LeaderRole::query()->needsFixing()->count());
     }
 
-    public function test_an_overseer_cannot_hand_out_church_wide_or_admin_roles(): void
+    public function test_oversight_cannot_hand_out_church_wide_or_admin_roles(): void
     {
         $this->actingAs($this->overseer);
         $benmp = RoleDefinition::firstWhere('slug', 'benmp-admin');
@@ -267,26 +267,27 @@ class OverseerAccessTest extends TestCase
         $this->assertContains('super-admin', $grantable);
     }
 
-    public function test_the_overseer_command_turns_it_on_and_off(): void
+    public function test_the_oversight_command_turns_it_on_and_off(): void
     {
         $user = $this->admin();
 
-        $this->artisan('flock:overseer', ['email' => $user->email])->assertSuccessful();
-        $this->assertTrue($user->fresh()->is_overseer);
+        $this->artisan('flock:oversight', ['email' => $user->email])->assertSuccessful();
+        $this->assertTrue($user->fresh()->isOversight());
+        $this->assertSame('Oversight turned on', Activity::where('log_name', 'oversight')->latest('id')->value('description'));
 
-        $this->artisan('flock:overseer', ['email' => $user->email, '--off' => true])->assertSuccessful();
-        $this->assertFalse($user->fresh()->is_overseer);
+        $this->artisan('flock:oversight', ['email' => $user->email, '--off' => true])->assertSuccessful();
+        $this->assertNull($user->fresh()->oversight_role);
 
-        $this->artisan('flock:overseer', ['email' => 'nobody@example.test'])->assertFailed();
+        $this->artisan('flock:oversight', ['email' => 'nobody@example.test'])->assertFailed();
     }
 
-    public function test_is_overseer_cannot_be_mass_assigned(): void
+    public function test_oversight_role_cannot_be_mass_assigned(): void
     {
-        $user = User::create(['name' => 'X', 'email' => 'x@example.test', 'password' => 'password', 'is_overseer' => true]);
-        $this->assertFalse((bool) $user->fresh()->is_overseer);
+        $user = User::create(['name' => 'X', 'email' => 'x@example.test', 'password' => 'password', 'oversight_role' => 'oversight']);
+        $this->assertNull($user->fresh()->oversight_role);
 
-        $user->update(['is_overseer' => true]);
-        $this->assertFalse((bool) $user->fresh()->is_overseer);
+        $user->update(['oversight_role' => 'overseer']);
+        $this->assertNull($user->fresh()->oversight_role);
     }
 
     public function test_app_login_records_when_a_leader_last_signed_in(): void

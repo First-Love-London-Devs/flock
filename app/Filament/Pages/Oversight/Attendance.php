@@ -32,7 +32,7 @@ class Attendance extends OversightPage
 
     public function getSubheading(): ?string
     {
-        return 'Share of Bacentas that sent their attendance, '.self::reportWeekLabel().' and the five weeks before.';
+        return static::withScopeLabel('Share of Bacentas that sent their attendance, '.self::reportWeekLabel().' and the five weeks before.');
     }
 
     public function load(): void

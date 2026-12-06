@@ -4,12 +4,15 @@ namespace Tests\Feature\Oversight;
 
 use App\Filament\Pages\Oversight\Attendance;
 use App\Filament\Pages\Oversight\Church;
-use App\Filament\Pages\Oversight\Overview;
 use App\Filament\Pages\Oversight\OversightPage;
+use App\Filament\Pages\Oversight\Overview;
 use App\Models\Leader;
 use App\Models\Member;
+use App\Models\RoleDefinition;
 use App\Models\User;
+use App\Support\Oversight\LeaderOptions;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +22,7 @@ use Tests\Fakes\FakeOversightReport;
 use Tests\TestCase;
 
 /**
- * The Overseer's web admin pages, driven by the contract fakes.
+ * The Oversight web admin pages, driven by the contract fakes.
  *
  * The pages only read through OversightReport and only change things through
  * OversightActions, so binding fakes for both covers the UI end to end.
@@ -37,14 +40,14 @@ class OversightPagesTest extends TestCase
         $this->app->instance(OversightPage::ACTIONS, $this->fixes);
 
         // Mason's gate is the real one; this mirrors it for the fake.
-        Gate::define('oversee', fn (User $user) => $user->email === 'overseer@example.test');
+        Gate::define('oversee', fn (User $user) => $user->email === 'oversight@example.test');
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
-    private function overseer(): void
+    private function oversight(): void
     {
-        $this->actingAs(User::create(['name' => 'Overseer', 'email' => 'overseer@example.test', 'password' => 'secret-pass']));
+        $this->actingAs(User::create(['name' => 'Oversight', 'email' => 'oversight@example.test', 'password' => 'secret-pass']));
     }
 
     private function plainAdmin(): void
@@ -69,14 +72,14 @@ class OversightPagesTest extends TestCase
         Gate::clearResolvedInstances();
         $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => auth()->user());
         $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
-        $this->overseer();
+        $this->oversight();
 
         $this->assertFalse(Overview::canAccess());
     }
 
-    public function test_the_overseer_sees_the_oversight_group_in_the_menu(): void
+    public function test_oversight_sees_the_oversight_group_in_the_menu(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         $this->assertTrue(Overview::canAccess());
         $this->assertSame('Oversight', Overview::getNavigationGroup());
@@ -86,7 +89,7 @@ class OversightPagesTest extends TestCase
 
     public function test_overview_shows_a_loading_state_then_every_church_worst_first(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         $page = Livewire::test(Overview::class)->assertSee('Loading');
 
@@ -100,7 +103,7 @@ class OversightPagesTest extends TestCase
 
     public function test_overview_groups_by_network_and_filters_to_one(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::test(Overview::class)->call('load')
             ->call('setNetwork', 1)
@@ -112,7 +115,7 @@ class OversightPagesTest extends TestCase
 
     public function test_each_network_header_carries_its_own_counts_and_rates(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         // Germany & Switzerland: Hamburg red, Zurich amber, Berlin green; Sunday 56, 92, 100.
         Livewire::test(Overview::class)->call('load')
@@ -125,7 +128,7 @@ class OversightPagesTest extends TestCase
 
     public function test_overview_filters_by_state_and_search(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::test(Overview::class)->call('load')
             ->call('setShow', 'green')
@@ -138,7 +141,7 @@ class OversightPagesTest extends TestCase
     public function test_overview_has_an_empty_state(): void
     {
         $this->app->instance(OversightPage::REPORT, new FakeOversightReport(empty: true));
-        $this->overseer();
+        $this->oversight();
 
         Livewire::test(Overview::class)->call('load')->assertSee('Nothing to show yet');
         Livewire::test(Attendance::class)->call('load')->assertSee('Nothing to show yet');
@@ -146,7 +149,7 @@ class OversightPagesTest extends TestCase
 
     public function test_church_setup_tab_lists_the_gaps_by_name(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->assertSee('Antwerp')
@@ -158,14 +161,14 @@ class OversightPagesTest extends TestCase
 
     public function test_an_unknown_church_is_not_found(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 999])->test(Church::class)->call('load')->assertNotFound();
     }
 
     public function test_assign_leader_calls_the_action_and_toasts_its_message(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->callAction('assignLeader', data: ['leader_id' => 77], arguments: ['groupId' => 501, 'name' => 'Berchem'])
@@ -178,7 +181,7 @@ class OversightPagesTest extends TestCase
 
     public function test_assign_leader_can_skip_the_login_link(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->mountAction('assignLeader', arguments: ['groupId' => 501, 'name' => 'Berchem'])
@@ -193,7 +196,7 @@ class OversightPagesTest extends TestCase
 
     public function test_assign_leader_needs_a_leader_picked(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->callAction('assignLeader', data: ['leader_id' => null], arguments: ['groupId' => 501])
@@ -207,16 +210,16 @@ class OversightPagesTest extends TestCase
         $member = Member::factory()->create(['first_name' => 'Felix', 'last_name' => 'Amoako']);
         $leader = Leader::factory()->create(['member_id' => $member->id, 'username' => 'famoako', 'is_active' => true]);
 
-        $this->assertSame([$leader->id => 'Felix Amoako'], \App\Support\Oversight\LeaderOptions::search('felix am'));
-        $this->assertSame('Felix Amoako', \App\Support\Oversight\LeaderOptions::label($leader->id));
-        $this->assertSame([], \App\Support\Oversight\LeaderOptions::search('  '));
+        $this->assertSame([$leader->id => 'Felix Amoako'], LeaderOptions::search('felix am'));
+        $this->assertSame('Felix Amoako', LeaderOptions::label($leader->id));
+        $this->assertSame([], LeaderOptions::search('  '));
     }
 
     public function test_set_schedule_sends_every_service_as_a_list(): void
     {
-        $this->overseer();
-        $undoRepeaterFake = \Filament\Forms\Components\Repeater::fake();
-        $role = \App\Models\RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-x', 'permission_level' => 40, 'is_active' => true]);
+        $this->oversight();
+        $undoRepeaterFake = Repeater::fake();
+        $role = RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-x', 'permission_level' => 40, 'is_active' => true]);
 
         Livewire::withQueryParams(['church' => 102])->test(Church::class)->call('load')
             ->callAction('setSchedule', data: ['services' => [
@@ -235,9 +238,9 @@ class OversightPagesTest extends TestCase
 
     public function test_set_schedule_wants_the_end_after_the_start(): void
     {
-        $this->overseer();
-        $undoRepeaterFake = \Filament\Forms\Components\Repeater::fake();
-        $role = \App\Models\RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-y', 'permission_level' => 40, 'is_active' => true]);
+        $this->oversight();
+        $undoRepeaterFake = Repeater::fake();
+        $role = RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-y', 'permission_level' => 40, 'is_active' => true]);
 
         Livewire::withQueryParams(['church' => 102])->test(Church::class)->call('load')
             ->callAction('setSchedule', data: ['services' => [
@@ -251,7 +254,7 @@ class OversightPagesTest extends TestCase
 
     public function test_add_contact_sends_only_what_was_filled_in(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->callAction('addContact', data: ['phone' => '+32 470 12 34 56', 'email' => ''], arguments: ['memberId' => 903, 'missing' => ['phone', 'email']])
@@ -262,7 +265,7 @@ class OversightPagesTest extends TestCase
 
     public function test_add_contact_needs_something_filled_in(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->callAction('addContact', data: ['phone' => '', 'email' => ''], arguments: ['memberId' => 903, 'missing' => ['phone', 'email']])
@@ -273,7 +276,7 @@ class OversightPagesTest extends TestCase
 
     public function test_a_refused_fix_shows_a_red_toast(): void
     {
-        $this->overseer();
+        $this->oversight();
         $this->fixes->throw = new AuthorizationException;
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
@@ -283,7 +286,7 @@ class OversightPagesTest extends TestCase
 
     public function test_a_validation_problem_shows_its_message(): void
     {
-        $this->overseer();
+        $this->oversight();
         $this->fixes->throw = ValidationException::withMessages(['email' => 'That email is already used by another member.']);
 
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
@@ -293,7 +296,7 @@ class OversightPagesTest extends TestCase
 
     public function test_leaders_tab_offers_login_links_and_points_broken_roles_at_the_roles_page(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         $page = Livewire::withQueryParams(['church' => 101, 'tab' => 'leaders'])->test(Church::class)->call('load')
             ->assertSee('Kwame Asante')->assertSee('No Flock login')
@@ -313,7 +316,7 @@ class OversightPagesTest extends TestCase
 
     public function test_leaders_tab_shows_when_a_link_went_and_sends_to_all_who_still_need_one(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         $page = Livewire::withQueryParams(['church' => 101, 'tab' => 'leaders'])->test(Church::class)->call('load')
             // Efua had one today at 09:40: the time shows instead of the button.
@@ -331,14 +334,14 @@ class OversightPagesTest extends TestCase
 
     public function test_the_broken_roles_link_opens_the_needs_fixing_tab(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         $this->assertStringContainsString('activeTab=fix', Church::rolesNeedsFixingUrl());
     }
 
     public function test_church_attendance_tab_shows_both_lists_with_dots(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 101, 'tab' => 'attendance'])->test(Church::class)->call('load')
             ->assertSee('Altona')->assertSee('No leader')
@@ -351,7 +354,7 @@ class OversightPagesTest extends TestCase
 
     public function test_attendance_page_lists_churches_and_opens_the_slide_over(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::test(Attendance::class)->call('load')
             ->assertSeeInOrder(['Lisbon', 'Hamburg'])
@@ -365,7 +368,7 @@ class OversightPagesTest extends TestCase
 
     public function test_attendance_opens_the_church_named_in_the_link(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::withQueryParams(['church' => 101])->test(Attendance::class)->call('load')
             ->assertDispatched('open-modal', id: 'oversight-bacentas')
@@ -374,7 +377,7 @@ class OversightPagesTest extends TestCase
 
     public function test_remind_one_and_remind_all(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         Livewire::test(Attendance::class)->call('load')->call('openChurch', 101)
             ->callAction('remind', arguments: ['groupIds' => [701], 'name' => 'Altona'])
@@ -387,7 +390,7 @@ class OversightPagesTest extends TestCase
 
     public function test_there_is_no_delete_restore_or_edit_attendance_button(): void
     {
-        $this->overseer();
+        $this->oversight();
 
         foreach (['setup', 'leaders', 'attendance'] as $tab) {
             Livewire::withQueryParams(['church' => 101, 'tab' => $tab])->test(Church::class)->call('load')

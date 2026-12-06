@@ -19,7 +19,8 @@ class AuthServiceProvider extends ServiceProvider
     ];
 
     /**
-     * What an Overseer may do to records through the admin panel: hand out,
+     * What the Oversight and Overseer roles may do to records through the
+     * admin panel: hand out,
      * change and take back roles on the Roles page. Never restore, force
      * delete, replicate or bulk delete them.
      */
@@ -32,23 +33,26 @@ class AuthServiceProvider extends ServiceProvider
     {
         /*
          * Gate 'oversee': who may use the Oversight pages and OversightActions.
-         * An Overseer, or the group-wide admin (an unconfined login), who can
-         * already see and change everything.
+         * The Oversight role (zone-wide), an Overseer (bishop, confined to
+         * their own churches by User::oversightScopeIds()), or the group-wide
+         * admin (an unconfined login), who can already see and change
+         * everything. A country admin is not let in.
          */
         Gate::define('oversee', fn ($user) => $user instanceof User
-            && ($user->isOverseer() || $user->scope_group_id === null));
+            && ($user->hasOversightAccess() || $user->scope_group_id === null));
 
         /*
-         * An Overseer is denied every record ability except on leader roles.
+         * Both oversight roles are denied every record ability except on
+         * leader roles.
          *
          * Filament runs these before-callbacks even for models that have no
          * policy (see filament/helpers.php authorize()), so this one rule
          * hides and refuses every resource in the panel, including ones added
          * later, without a policy per model. Custom pages are not model bound
-         * and check User::currentIsOverseer() in their own canAccess().
+         * and use HiddenFromOversight in their own canAccess().
          */
         Gate::before(function ($user, string $ability, array $arguments) {
-            if (! $user instanceof User || ! $user->isOverseer() || $ability === 'oversee') {
+            if (! $user instanceof User || ! $user->hasOversightAccess() || $ability === 'oversee') {
                 return null;
             }
 

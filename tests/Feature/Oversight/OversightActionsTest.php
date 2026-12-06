@@ -97,9 +97,9 @@ class OversightActionsTest extends TestCase
         $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id);
     }
 
-    public function test_every_action_works_for_an_overseer_and_for_the_group_wide_admin_and_is_logged(): void
+    public function test_every_action_works_for_oversight_and_for_the_group_wide_admin_and_is_logged(): void
     {
-        foreach ([$this->overseer(), $this->admin()] as $user) {
+        foreach ([$this->oversight(), $this->admin()] as $user) {
             $this->actingAs($user);
             AttendanceNotification::query()->delete();
             Leader::query()->update(['login_link_sent_at' => null]);
@@ -118,7 +118,7 @@ class OversightActionsTest extends TestCase
 
     public function test_assign_group_leader(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
 
         $message = $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id);
 
@@ -131,7 +131,7 @@ class OversightActionsTest extends TestCase
 
     public function test_assign_group_leader_refuses_missing_records_and_countries(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $deleted = $this->person('Del');
         $deleted->delete();
 
@@ -153,7 +153,7 @@ class OversightActionsTest extends TestCase
 
     public function test_send_login_link_emails_a_link_and_never_a_password(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $this->spare->update(['is_active' => false]);
         $hash = $this->spare->fresh()->password;
 
@@ -177,7 +177,7 @@ class OversightActionsTest extends TestCase
 
     public function test_send_login_link_needs_an_email(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $this->spare->member->update(['email' => null]);
 
         $this->expectException(ValidationException::class);
@@ -248,7 +248,7 @@ class OversightActionsTest extends TestCase
 
     public function test_update_schedule_replaces_the_streams_times(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $old = AttendanceSchedule::where('stream_group_id', $this->antwerp['stream']->id)->pluck('id');
 
         $message = $this->actions()->updateSchedule($this->antwerp['church']->id, [
@@ -264,7 +264,7 @@ class OversightActionsTest extends TestCase
 
     public function test_update_schedule_uses_the_schedule_rules(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $row = ['day_of_week' => 0, 'start_time' => '10:00', 'end_time' => '12:00', 'role_definition_id' => $this->cellLeaderRole->id];
 
         foreach ([
@@ -298,7 +298,7 @@ class OversightActionsTest extends TestCase
 
     public function test_update_member_contact_adds_but_never_clears(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $member = Member::factory()->create(['phone_number' => '0123 456', 'email' => null]);
 
         $this->assertSame("Saved {$member->full_name}'s email.", $this->actions()->updateMemberContact($member->id, null, ' New@Example.test '));
@@ -325,7 +325,7 @@ class OversightActionsTest extends TestCase
 
     public function test_remind_not_sent_reaches_bacenta_leaders_at_most_once_a_day(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         [$a, $b] = $this->antwerp['bacentas'];
 
         $ids = [$a->id, $b->id, $this->antwerp['stream']->id, 999999];
@@ -346,7 +346,7 @@ class OversightActionsTest extends TestCase
 
     public function test_a_reminder_nobody_received_does_not_use_up_the_day(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $noApp = $this->person('Nia', [], app: false);
         $this->unled->update(['leader_id' => $noApp->id]);
 
@@ -356,7 +356,7 @@ class OversightActionsTest extends TestCase
 
     public function test_assign_group_leader_can_send_a_login_link_too(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $email = $this->spare->member->email;
 
         $message = $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id, sendLoginLink: true);
@@ -374,7 +374,7 @@ class OversightActionsTest extends TestCase
 
     public function test_assigning_still_works_when_the_link_cannot_go(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $this->spare->member->update(['email' => null]);
 
         $message = $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id, true);
@@ -386,7 +386,7 @@ class OversightActionsTest extends TestCase
 
     public function test_one_login_link_per_leader_per_day(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
 
         $this->actions()->sendLoginLink($this->spare->id);
         $sentAt = $this->spare->fresh()->login_link_sent_at;
@@ -412,7 +412,7 @@ class OversightActionsTest extends TestCase
 
     public function test_a_link_that_failed_to_send_does_not_use_up_the_day(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('mail server down'));
 
         try {
@@ -427,7 +427,7 @@ class OversightActionsTest extends TestCase
 
     public function test_send_login_links_to_a_list(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         $already = $this->person('Al');
         $noEmail = $this->person('Ned');
         $noEmail->member->update(['email' => null]);
@@ -448,7 +448,7 @@ class OversightActionsTest extends TestCase
 
     public function test_remind_all_with_a_list_still_reminds_each_bacenta_once_a_day(): void
     {
-        $this->actingAs($this->overseer());
+        $this->actingAs($this->oversight());
         [$a, $b] = $this->antwerp['bacentas'];
 
         // A Bacenta missing both services is listed twice by the slide-over.

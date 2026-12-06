@@ -46,7 +46,7 @@ class BenmpRegistrations extends Page
     {
         $user = auth()->user();
 
-        return Benmp::enabled() && $user instanceof User && $user->scope_group_id === null && ! $user->isOverseer();
+        return Benmp::enabled() && $user instanceof User && $user->scope_group_id === null && ! $user->hasOversightAccess();
     }
 
     public static function shouldRegisterNavigation(): bool
