@@ -51,8 +51,12 @@ class OversightActions
      * Put a leader in charge of a group (groups.leader_id). Used for Bacentas
      * with no leader, and for a church with no pastor. The leader must exist
      * and not be deleted. A country group cannot be given a leader here.
+     *
+     * $sendLoginLink: also email them a login link (the tick in the assign
+     * box). The leader is assigned either way; if the link cannot go (no
+     * email, or one already went today) the message says so.
      */
-    public function assignGroupLeader(int $groupId, int $leaderId): string
+    public function assignGroupLeader(int $groupId, int $leaderId, bool $sendLoginLink = false): string
     {
         $this->authorize();
 
@@ -69,26 +73,98 @@ class OversightActions
         $name = $this->leaderName($leader);
         $this->log($group, "Made {$name} the leader of {$group->name}", ['leader_id' => $leader->id, 'previous_leader_id' => $previous]);
 
-        return "{$name} now leads {$group->name}.";
+        $message = "{$name} now leads {$group->name}.";
+
+        if ($sendLoginLink) {
+            [$status, $note] = $this->emailLoginLink($leader);
+            $message .= $status === 'sent' ? " {$note}" : " Login link not sent: {$note}";
+        }
+
+        return $message;
     }
 
     /**
-     * Email the leader a link to set (or reset) their Flock password.
+     * Email a leader (or a list of leaders, for "Send login links to all") a
+     * link to set or reset their Flock password.
      *
-     * If their login is switched off it is switched back on, since they lead
-     * something and need it. The link goes to their member record's email,
-     * is signed, expires after 60 minutes and stops working once used.
+     * If a leader's login is switched off it is switched back on, since they
+     * lead something and need it. The link goes to their member record's
+     * email, is signed, expires after 60 minutes and stops working once used.
+     * At most one link per leader per day (church timezone), however often
+     * the button is pressed; leaders.login_link_sent_at records when it went.
      * Never shows, sets or returns a password.
+     *
+     * One id: throws ValidationException if the link cannot go (no email,
+     * already sent today, leader gone). A list: sends what it can and the
+     * message sums up the rest; unknown ids are skipped.
+     *
+     * @param  int|list<int>  $leaderIds
      */
-    public function sendLoginLink(int $leaderId): string
+    public function sendLoginLink(int|array $leaderIds): string
     {
         $this->authorize();
 
-        $leader = Leader::with('member')->find($leaderId) ?? $this->fail('leader', 'That leader no longer exists.');
+        if (is_int($leaderIds)) {
+            $leader = Leader::with('member')->find($leaderIds) ?? $this->fail('leader', 'That leader no longer exists.');
+            [$status, $message] = $this->emailLoginLink($leader);
+
+            return $status === 'sent' ? $message : $this->fail($status === 'no_email' ? 'email' : 'leader', $message);
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $leaderIds)));
+        $leaders = Leader::with('member')->whereIn('id', $ids)->get();
+
+        $sent = 0;
+        $already = 0;
+        $noEmail = [];
+        foreach ($leaders as $leader) {
+            [$status] = $this->emailLoginLink($leader);
+            match ($status) {
+                'sent' => $sent++,
+                'already' => $already++,
+                'no_email' => $noEmail[] = $this->leaderName($leader),
+            };
+        }
+
+        $parts = [$sent === 1 ? 'Login link emailed to 1 leader.' : "Login links emailed to {$sent} leaders."];
+        if ($already) {
+            $parts[] = $already === 1 ? '1 already had one today.' : "{$already} already had one today.";
+        }
+        if ($noEmail) {
+            $parts[] = (count($noEmail) === 1 ? '1 has no email: ' : count($noEmail).' have no email: ')
+                .implode(', ', $noEmail).'. Add one first.';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * Send one leader their login link, unless they have no email or already
+     * had one today.
+     *
+     * @return array{0: 'sent'|'already'|'no_email', 1: string}
+     */
+    private function emailLoginLink(Leader $leader): array
+    {
+        $name = $this->leaderName($leader);
         $email = $leader->member?->email;
 
         if (blank($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->fail('email', "{$this->leaderName($leader)} has no email address. Add one first, then send the link.");
+            return ['no_email', "{$name} has no email address. Add one first, then send the link."];
+        }
+
+        // Claim today's link first, in one UPDATE, so two presses (or two
+        // Overseers) at once cannot both send.
+        $previous = $leader->login_link_sent_at;
+        $now = now();
+        $claimed = Leader::whereKey($leader->id)
+            ->where(fn ($q) => $q->whereNull('login_link_sent_at')->orWhere('login_link_sent_at', '<', $this->startOfToday()))
+            ->update(['login_link_sent_at' => $now]);
+
+        if (! $claimed) {
+            $at = $leader->fresh()?->login_link_sent_at?->setTimezone($this->timezone())->format('H:i');
+
+            return ['already', "A login link already went to {$name} today".($at ? " at {$at}" : '').'. They can use that one, or try again tomorrow.'];
         }
 
         $turnedOn = ! $leader->is_active;
@@ -96,16 +172,23 @@ class OversightActions
             $leader->update(['is_active' => true]);
         }
 
-        Mail::to($email)->send(new LeaderLoginLink(
-            $leader,
-            LeaderPasswordController::linkFor($leader),
-            (string) Setting::get('church_name', tenant('church_name') ?? 'Flock'),
-        ));
+        try {
+            Mail::to($email)->send(new LeaderLoginLink(
+                $leader,
+                LeaderPasswordController::linkFor($leader),
+                (string) Setting::get('church_name', tenant('church_name') ?? 'Flock'),
+            ));
+        } catch (\Throwable $e) {
+            // It did not go, so it does not use up today.
+            Leader::whereKey($leader->id)->update(['login_link_sent_at' => $previous]);
+            throw $e;
+        }
 
+        $leader->login_link_sent_at = $now;
         $this->log($leader, 'Sent a login link', ['email' => $email, 'login_turned_on' => $turnedOn]);
 
-        return "Login link emailed to {$this->leaderName($leader)} at {$email}."
-            .($turnedOn ? ' Their login was off, so it is on again.' : '');
+        return ['sent', "Login link emailed to {$name} at {$email}."
+            .($turnedOn ? ' Their login was off, so it is on again.' : '')];
     }
 
     /**
@@ -210,7 +293,7 @@ class OversightActions
             ->where('is_active', true)
             ->get(['id', 'name', 'leader_id']);
 
-        $today = Carbon::now(tenant()?->getTimezone() ?? config('church.timezone', 'Europe/London'))->toDateString();
+        $today = Carbon::now($this->timezone())->toDateString();
         $sent = 0;
         $reminded = [];
 
@@ -268,6 +351,17 @@ class OversightActions
             ->performedOn($subject)
             ->withProperties($properties)
             ->log($description);
+    }
+
+    private function timezone(): string
+    {
+        return tenant()?->getTimezone() ?? config('church.timezone', 'Europe/London');
+    }
+
+    /** Midnight today in the church's timezone, as an app-timezone time for comparing stored times. */
+    private function startOfToday(): Carbon
+    {
+        return Carbon::now($this->timezone())->startOfDay()->setTimezone(config('app.timezone'));
     }
 
     private function streamFor(int $groupId): Group

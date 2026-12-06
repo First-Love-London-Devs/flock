@@ -3,7 +3,6 @@
 namespace Tests\Feature\Oversight;
 
 use App\Models\Group;
-use App\Models\Leader;
 use App\Models\LeaderRole;
 use App\Services\Oversight\OversightReport;
 use Carbon\Carbon;
@@ -93,6 +92,64 @@ class OversightReportTest extends TestCase
         $this->assertSame(['state' => 'green', 'reasons' => []], $antwerp['setup']);
     }
 
+    public function test_network_headers_count_churches_and_pool_their_bacentas(): void
+    {
+        $this->bacenta('Hamburg Bacenta', $this->hamburgStream);
+        // A second Belgian church, no pastor (red), no midweek service,
+        // one of two Bacentas sent Sunday.
+        $ghent = $this->church('Ghent', $this->belgium);
+        $ghentStream = $this->stream('Ghent Stream', $ghent);
+        $this->schedule($ghentStream, 0);
+        $this->sent($this->bacenta('Ghent A', $ghentStream, $this->person('Gus')), self::THIS_SUNDAY);
+        $this->bacenta('Ghent B', $ghentStream, $this->person('Gia'));
+        $this->today();
+
+        $networks = collect($this->report()->overview()['networks'])->keyBy('name');
+
+        $this->assertSame(['Belgium', 'Germany', 'Solo Church'], $networks->keys()->all());
+        // Sunday 3 of 4 Bacentas; midweek only Antwerp's 2, both sent.
+        $this->assertSame(['id' => $this->belgium->id, 'name' => 'Belgium', 'churches' => 2,
+            'red' => 1, 'amber' => 0, 'green' => 1, 'sunday_pct' => 75, 'midweek_pct' => 100], $networks['Belgium']);
+        $this->assertSame(['id' => $this->germany->id, 'name' => 'Germany', 'churches' => 1,
+            'red' => 1, 'amber' => 0, 'green' => 0, 'sunday_pct' => 0, 'midweek_pct' => null], $networks['Germany']);
+        $this->assertSame(1, $networks['Solo Church']['churches']);
+        $this->assertNull($networks['Solo Church']['sunday_pct']);
+        $this->assertNull($networks['Solo Church']['midweek_pct']);
+
+        $churches = collect($this->report()->overview()['churches']);
+        $this->assertSame(2, $churches->where('network_id', $this->belgium->id)->count());
+    }
+
+    public function test_rows_show_when_a_login_link_or_reminder_went(): void
+    {
+        $never = $this->person('Nina', signedIn: false);
+        $this->bacenta('Two', $this->hamburgStream, $never);
+        $quiet = $this->bacenta('Quiet', $this->hamburgStream, $this->person('Quinn'));
+        $this->today();
+        $never->forceFill(['login_link_sent_at' => '2026-12-09 10:42:00'])->save();
+
+        DB::table('attendance_notifications')->insert([
+            // Last week's reminder: does not count.
+            ['parent_group_id' => $quiet->id, 'date' => '2026-12-01', 'total_attendance' => 0, 'notification_type' => 'oversight_reminder',
+                'leader_id' => null, 'status' => 'sent', 'sent_at' => '2026-12-01 09:00:00', 'created_at' => now(), 'updated_at' => now()],
+            ['parent_group_id' => $quiet->id, 'date' => '2026-12-08', 'total_attendance' => 0, 'notification_type' => 'oversight_reminder',
+                'leader_id' => null, 'status' => 'sent', 'sent_at' => '2026-12-08 09:00:00', 'created_at' => now(), 'updated_at' => now()],
+            ['parent_group_id' => $quiet->id, 'date' => '2026-12-09', 'total_attendance' => 0, 'notification_type' => 'oversight_reminder',
+                'leader_id' => null, 'status' => 'sent', 'sent_at' => '2026-12-09 11:15:00', 'created_at' => now(), 'updated_at' => now()],
+            // Another kind of notification: ignored.
+            ['parent_group_id' => $quiet->id, 'date' => '2026-12-09', 'total_attendance' => 0, 'notification_type' => 'completion',
+                'leader_id' => null, 'status' => 'sent', 'sent_at' => '2026-12-09 11:30:00', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $leaders = $this->report()->churchLeaders($this->hamburg->id);
+        $row = collect($leaders['never_logged_in'])->firstWhere('leader_id', $never->id);
+        $this->assertSame('2026-12-09T10:42:00+00:00', $row['login_link_sent_at']);
+
+        $notSent = collect($this->report()->churchAttendance($this->hamburg->id)['not_sent_this_week'])->keyBy('name');
+        $this->assertSame('2026-12-09T11:15:00+00:00', $notSent['Quiet']['reminded_at']);
+        $this->assertNull($notSent['Two']['reminded_at']);
+    }
+
     public function test_church_setup_lists_what_is_missing(): void
     {
         $noLeader = $this->bacenta('Altona', $this->hamburgStream);
@@ -166,9 +223,9 @@ class OversightReportTest extends TestCase
 
         $leaders = $this->report()->churchLeaders($this->hamburg->id);
 
-        $this->assertSame([['leader_id' => $off->id, 'name' => 'Olga Test', 'group' => 'One']], $leaders['no_login']);
-        $this->assertSame([['leader_id' => $never->id, 'name' => 'Nina Test', 'group' => 'Two']], $leaders['never_logged_in']);
-        $this->assertSame([['leader_id' => $noApp->id, 'name' => 'Abe Test', 'group' => 'Four']], $leaders['no_app']);
+        $this->assertSame([['leader_id' => $off->id, 'name' => 'Olga Test', 'group' => 'One', 'login_link_sent_at' => null]], $leaders['no_login']);
+        $this->assertSame([['leader_id' => $never->id, 'name' => 'Nina Test', 'group' => 'Two', 'login_link_sent_at' => null]], $leaders['never_logged_in']);
+        $this->assertSame([['leader_id' => $noApp->id, 'name' => 'Abe Test', 'group' => 'Four', 'login_link_sent_at' => null]], $leaders['no_app']);
         $this->assertSame(1, $leaders['broken_roles']);
         $this->assertContains(['group_id' => $unled->id, 'name' => 'Five'], $leaders['groups_without_leader']);
         $this->assertContains(['group_id' => $this->hamburgStream->id, 'name' => 'Hamburg Stream'], $leaders['groups_without_leader']);
@@ -257,6 +314,7 @@ class OversightReportTest extends TestCase
         $this->assertSame([[
             'group_id' => $this->antwerp['bacentas'][1]->id, 'name' => 'Antwerp Bacenta B',
             'leader_id' => $this->antwerp['bacentas'][1]->leader_id, 'leader_name' => 'AntwerpLeaderB Test', 'service' => 'midweek',
+            'reminded_at' => null,
         ]], $this->report()->churchAttendance($this->antwerp['church']->id)['not_sent_this_week']);
     }
 

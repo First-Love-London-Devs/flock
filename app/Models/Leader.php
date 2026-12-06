@@ -15,7 +15,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class Leader extends Authenticatable
 {
-    use HasFactory, HasApiTokens, LogsActivity, Trashable;
+    use HasApiTokens, HasFactory, LogsActivity, Trashable;
 
     protected $fillable = [
         'member_id', 'user_id', 'username', 'password', 'is_active', 'notification_token',
@@ -24,6 +24,7 @@ class Leader extends Authenticatable
     protected $casts = [
         'is_active' => 'boolean',
         'last_login_at' => 'datetime',
+        'login_link_sent_at' => 'datetime',
     ];
 
     protected $hidden = [

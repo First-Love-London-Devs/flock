@@ -102,6 +102,7 @@ class OversightActionsTest extends TestCase
         foreach ([$this->overseer(), $this->admin()] as $user) {
             $this->actingAs($user);
             AttendanceNotification::query()->delete();
+            Leader::query()->update(['login_link_sent_at' => null]);
 
             foreach ($this->calls() as $name => $call) {
                 $before = Activity::inLog('oversight')->count();
@@ -320,5 +321,109 @@ class OversightActionsTest extends TestCase
 
         $this->assertSame(0, $this->actions()->remindNotSent([$this->unled->id]));
         $this->assertSame(0, AttendanceNotification::count());
+    }
+
+    public function test_assign_group_leader_can_send_a_login_link_too(): void
+    {
+        $this->actingAs($this->overseer());
+        $email = $this->spare->member->email;
+
+        $message = $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id, sendLoginLink: true);
+
+        $this->assertSame("Sam Test now leads Unled. Login link emailed to Sam Test at {$email}.", $message);
+        $this->assertSame($this->spare->id, $this->unled->fresh()->leader_id);
+        Mail::assertSent(LeaderLoginLink::class, 1);
+        $this->assertNotNull($this->spare->fresh()->login_link_sent_at);
+
+        // Default: no link.
+        $other = $this->bacenta('Other', $this->antwerp['stream']);
+        $this->actions()->assignGroupLeader($other->id, $this->antwerp['pastor']->id);
+        Mail::assertSent(LeaderLoginLink::class, 1);
+    }
+
+    public function test_assigning_still_works_when_the_link_cannot_go(): void
+    {
+        $this->actingAs($this->overseer());
+        $this->spare->member->update(['email' => null]);
+
+        $message = $this->actions()->assignGroupLeader($this->unled->id, $this->spare->id, true);
+
+        $this->assertSame('Sam Test now leads Unled. Login link not sent: Sam Test has no email address. Add one first, then send the link.', $message);
+        $this->assertSame($this->spare->id, $this->unled->fresh()->leader_id);
+        Mail::assertNothingSent();
+    }
+
+    public function test_one_login_link_per_leader_per_day(): void
+    {
+        $this->actingAs($this->overseer());
+
+        $this->actions()->sendLoginLink($this->spare->id);
+        $sentAt = $this->spare->fresh()->login_link_sent_at;
+        $this->assertTrue($sentAt->equalTo(now()));
+
+        try {
+            $this->actions()->sendLoginLink($this->spare->id);
+            $this->fail('a second link went the same day');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('already went to Sam Test today', $e->getMessage());
+        }
+        Mail::assertSent(LeaderLoginLink::class, 1);
+
+        // As a list too.
+        $this->assertSame('Login links emailed to 0 leaders. 1 already had one today.', $this->actions()->sendLoginLink([$this->spare->id]));
+        Mail::assertSent(LeaderLoginLink::class, 1);
+
+        // The next day in the church's timezone: allowed again.
+        Carbon::setTestNow(now()->addDay());
+        $this->actions()->sendLoginLink($this->spare->id);
+        Mail::assertSent(LeaderLoginLink::class, 2);
+    }
+
+    public function test_a_link_that_failed_to_send_does_not_use_up_the_day(): void
+    {
+        $this->actingAs($this->overseer());
+        Mail::shouldReceive('to')->once()->andThrow(new \RuntimeException('mail server down'));
+
+        try {
+            $this->actions()->sendLoginLink($this->spare->id);
+            $this->fail('no exception');
+        } catch (\RuntimeException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertNull($this->spare->fresh()->login_link_sent_at);
+    }
+
+    public function test_send_login_links_to_a_list(): void
+    {
+        $this->actingAs($this->overseer());
+        $already = $this->person('Al');
+        $noEmail = $this->person('Ned');
+        $noEmail->member->update(['email' => null]);
+        $off = $this->person('Olga');
+        $off->update(['is_active' => false]);
+        $this->actions()->sendLoginLink($already->id);
+
+        $message = $this->actions()->sendLoginLink([$this->spare->id, $already->id, $noEmail->id, $off->id, $off->id, 999999]);
+
+        $this->assertSame('Login links emailed to 2 leaders. 1 already had one today. 1 has no email: Ned Test. Add one first.', $message);
+        Mail::assertSent(LeaderLoginLink::class, 3);
+        Mail::assertSent(LeaderLoginLink::class, fn ($m) => $m->hasTo($off->member->email));
+        $this->assertTrue($off->fresh()->is_active);
+        $this->assertNull($noEmail->fresh()->login_link_sent_at);
+        // One log entry per link that went.
+        $this->assertSame(3, Activity::inLog('oversight')->where('description', 'Sent a login link')->count());
+    }
+
+    public function test_remind_all_with_a_list_still_reminds_each_bacenta_once_a_day(): void
+    {
+        $this->actingAs($this->overseer());
+        [$a, $b] = $this->antwerp['bacentas'];
+
+        // A Bacenta missing both services is listed twice by the slide-over.
+        $this->assertSame(2, $this->actions()->remindNotSent([$a->id, $a->id, $b->id]));
+        $this->assertSame(0, $this->actions()->remindNotSent([$a->id, $b->id]));
+        $this->assertSame(0, $this->actions()->remindNotSent([$a->id, $b->id]));
+        Http::assertSentCount(2);
     }
 }

@@ -99,6 +99,12 @@ class OversightReport
     /**
      * One line per church, worst first, plus the totals for the top cards.
      *
+     * networks: one per network for the grey headers, by name. red/amber/
+     * green count its churches by their worst light. sunday_pct/midweek_pct
+     * are for the current report week across all the network's Bacentas
+     * (not an average of church percentages); midweek counts only Bacentas
+     * in churches with a midweek service, and is null if none has one.
+     *
      * @return array{
      *     totals: array{
      *         churches: int,
@@ -106,7 +112,16 @@ class OversightReport
      *         leaders: array{red: int, amber: int, green: int},
      *         attendance: array{red: int, amber: int, green: int},
      *     },
-     *     networks: list<array{id: int, name: string}>,
+     *     networks: list<array{
+     *         id: int,
+     *         name: string,
+     *         churches: int,
+     *         red: int,
+     *         amber: int,
+     *         green: int,
+     *         sunday_pct: ?int,
+     *         midweek_pct: ?int,
+     *     }>,
      *     churches: list<array{
      *         group_id: int,
      *         name: string,
@@ -153,8 +168,26 @@ class OversightReport
             $totals['setup'][$setup['state']]++;
             $totals['leaders'][$leaders['state']]++;
             $totals['attendance'][$attendance['state']]++;
-            $networks[$network->id] = ['id' => (int) $network->id, 'name' => $network->name];
+            $net = &$networks[$network->id];
+            $net ??= ['id' => (int) $network->id, 'name' => $network->name, 'churches' => 0,
+                self::RED => 0, self::AMBER => 0, self::GREEN => 0, '_n' => 0, '_sun' => 0, '_mid_n' => 0, '_mid' => 0];
+            $net['churches']++;
+            $net[$worst]++;
+            $counts = $this->weekCounts($churchId, $this->weekStarts(1)[0]);
+            $net['_n'] += $counts['expected'];
+            $net['_sun'] += $counts['sunday'];
+            if ($counts['midweek'] !== null) {
+                $net['_mid_n'] += $counts['expected'];
+                $net['_mid'] += $counts['midweek'];
+            }
+            unset($net);
         }
+
+        $networks = array_map(fn ($n) => [
+            ...array_diff_key($n, array_flip(['_n', '_sun', '_mid_n', '_mid'])),
+            'sunday_pct' => $n['_n'] ? (int) round(100 * $n['_sun'] / $n['_n']) : null,
+            'midweek_pct' => $n['_mid_n'] ? (int) round(100 * $n['_mid'] / $n['_mid_n']) : null,
+        ], $networks);
 
         usort($rows, fn ($a, $b) => [self::RANK[$a['worst']], -$a['_reds'], -$a['_ambers'], $a['name']]
             <=> [self::RANK[$b['worst']], -$b['_reds'], -$b['_ambers'], $b['name']]);
@@ -204,11 +237,13 @@ class OversightReport
      * no_app: has signed in, but has no active push token.
      * broken_roles: roles in this church that need fixing (People > Roles >
      * Needs fixing); a deleted group is traced back to the church it sat in.
+     * login_link_sent_at: when an Overseer last emailed them a login link
+     * (ISO 8601), or null.
      *
      * @return array{
-     *     no_login: list<array{leader_id: int, name: string, group: string}>,
-     *     never_logged_in: list<array{leader_id: int, name: string, group: string}>,
-     *     no_app: list<array{leader_id: int, name: string, group: string}>,
+     *     no_login: list<array{leader_id: int, name: string, group: string, login_link_sent_at: ?string}>,
+     *     never_logged_in: list<array{leader_id: int, name: string, group: string, login_link_sent_at: ?string}>,
+     *     no_app: list<array{leader_id: int, name: string, group: string, login_link_sent_at: ?string}>,
      *     broken_roles: int,
      *     groups_without_leader: list<array{group_id: int, name: string}>,
      * }
@@ -264,13 +299,15 @@ class OversightReport
      *
      * not_sent_this_week: one row per Bacenta per service missing in the
      * report week (a Bacenta that sent neither appears twice). Midweek rows
-     * only when the church has a midweek service scheduled.
+     * only when the church has a midweek service scheduled. reminded_at: the
+     * last "please send" reminder from Oversight since the report week began
+     * (ISO 8601), or null.
      * missed_two_plus: Bacentas whose last two or more report weeks in a row
      * have no Sunday attendance. dots: the last six weeks, oldest first;
      * 'none' for a week before the Bacenta existed.
      *
      * @return array{
-     *     not_sent_this_week: list<array{group_id: int, name: string, leader_id: ?int, leader_name: ?string, service: 'sunday'|'midweek'}>,
+     *     not_sent_this_week: list<array{group_id: int, name: string, leader_id: ?int, leader_name: ?string, service: 'sunday'|'midweek', reminded_at: ?string}>,
      *     missed_two_plus: list<array{group_id: int, name: string, leader_id: ?int, leader_name: ?string, weeks_missed: int, dots: list<'sent'|'missed'|'none'>}>,
      * }
      *
@@ -285,6 +322,7 @@ class OversightReport
 
         $notSent = [];
         $missed = [];
+        $reminded = $this->remindersSince($current);
 
         foreach ($this->bacentaIds($churchId) as $id) {
             $bacenta = $this->group($id);
@@ -294,10 +332,10 @@ class OversightReport
 
             if ($this->existedBy($id, $current)) {
                 if (! $this->sent($id, $current, 'sunday')) {
-                    $notSent[] = [...$base, 'service' => 'sunday'];
+                    $notSent[] = [...$base, 'service' => 'sunday', 'reminded_at' => $reminded[$id] ?? null];
                 }
                 if ($midweek && ! $this->sent($id, $current, 'midweek')) {
-                    $notSent[] = [...$base, 'service' => 'midweek'];
+                    $notSent[] = [...$base, 'service' => 'midweek', 'reminded_at' => $reminded[$id] ?? null];
                 }
             }
 
@@ -454,7 +492,8 @@ class OversightReport
         $lists = ['no_login' => [], 'never_logged_in' => [], 'no_app' => []];
         foreach ($leads as $leaderId => $groupName) {
             $leader = $this->liveLeader($leaderId);
-            $row = ['leader_id' => (int) $leaderId, 'name' => $this->leaderName($leader), 'group' => $groupName];
+            $row = ['leader_id' => (int) $leaderId, 'name' => $this->leaderName($leader), 'group' => $groupName,
+                'login_link_sent_at' => $this->iso($leader->login_link_sent_at)];
 
             $signedIn = $leader->last_login_at !== null || isset($this->tokenHolders()[$leaderId]);
 
@@ -598,6 +637,43 @@ class OversightReport
         };
 
         return ['state' => $state, ...$rates, 'reasons' => $reasons];
+    }
+
+    /**
+     * How many Bacentas were expected to send in a week and how many did.
+     * midweek is null when the church has no midweek service.
+     *
+     * @return array{expected: int, sunday: int, midweek: ?int}
+     */
+    private function weekCounts(int $churchId, string $weekStart): array
+    {
+        $expected = array_filter($this->bacentaIds($churchId), fn ($id) => $this->existedBy($id, $weekStart));
+        $did = fn (string $service) => count(array_filter($expected, fn ($id) => $this->sent($id, $weekStart, $service)));
+
+        return [
+            'expected' => count($expected),
+            'sunday' => $did('sunday'),
+            'midweek' => $this->hasMidweekService($churchId) ? $did('midweek') : null,
+        ];
+    }
+
+    /**
+     * group id => when its latest Oversight reminder went (ISO 8601), for
+     * reminders dated on or after $weekStart. One query.
+     *
+     * @return array<int, string>
+     */
+    private function remindersSince(string $weekStart): array
+    {
+        return DB::table('attendance_notifications')
+            ->where('notification_type', OversightActions::REMINDER_TYPE)
+            ->where('date', '>=', $weekStart)
+            ->groupBy('parent_group_id')
+            ->selectRaw('parent_group_id, MAX(sent_at) AS last_sent')
+            ->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->parent_group_id => $this->iso($r->last_sent)])
+            ->filter()
+            ->all();
     }
 
     /** @return array{sunday_pct: ?int, midweek_pct: ?int} */
@@ -877,7 +953,7 @@ class OversightReport
             ->leftJoin('members', 'members.id', '=', 'leaders.member_id')
             ->whereNull('leaders.deleted_at')
             ->select(['leaders.id', 'leaders.member_id', 'leaders.username', 'leaders.is_active',
-                'leaders.last_login_at', 'members.first_name', 'members.last_name'])
+                'leaders.last_login_at', 'leaders.login_link_sent_at', 'members.first_name', 'members.last_name'])
             ->get()
             ->each(function ($l) {
                 $l->id = (int) $l->id;
@@ -1017,6 +1093,12 @@ class OversightReport
             $n === 1 => "1 {$one}",
             default => "{$n} {$many}",
         };
+    }
+
+    /** A stored (app timezone) time as ISO 8601, or null. */
+    private function iso(mixed $value): ?string
+    {
+        return $value === null ? null : Carbon::parse($value, config('app.timezone'))->toIso8601String();
     }
 
     private function timezone(): string
