@@ -5,9 +5,9 @@ declare(strict_types=1);
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\BirthdayController;
 use App\Http\Controllers\Api\BenmpController;
 use App\Http\Controllers\Api\BenmpFeedController;
+use App\Http\Controllers\Api\BirthdayController;
 use App\Http\Controllers\Api\BishopController;
 use App\Http\Controllers\Api\BrandingController;
 use App\Http\Controllers\Api\DashboardController;
@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\NonMemberController;
 use App\Http\Controllers\Api\PushNotificationController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\UnderstandingCampaignController;
+use App\Http\Controllers\Web\AdminPasswordController;
 use App\Http\Controllers\Web\AttendanceCounterController;
 use App\Http\Controllers\Web\BenmpRegistrationController;
 use App\Http\Controllers\Web\CampRegistrationController;
@@ -104,6 +105,17 @@ Route::middleware([
         ->whereNumber('leader')
         ->middleware(['signed', 'throttle:10,1'])
         ->name('leader.password.update');
+
+    // A web admin sets their own panel password from an emailed link
+    // (flock:admin-login-link). Kept off /admin so Filament never sees it.
+    Route::get('/admin-password/{user}', [AdminPasswordController::class, 'edit'])
+        ->whereNumber('user')
+        ->middleware(['signed', 'throttle:20,1'])
+        ->name('admin.password.edit');
+    Route::post('/admin-password/{user}', [AdminPasswordController::class, 'update'])
+        ->whereNumber('user')
+        ->middleware(['signed', 'throttle:10,1'])
+        ->name('admin.password.update');
 
     // Public BENMP Partner Registration (off until benmp:enable), no login.
     Route::get('/benmp', [BenmpRegistrationController::class, 'show'])->name('benmp.form');
