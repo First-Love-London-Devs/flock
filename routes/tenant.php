@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\UnderstandingCampaignController;
 use App\Http\Controllers\Web\AttendanceCounterController;
 use App\Http\Controllers\Web\BenmpRegistrationController;
 use App\Http\Controllers\Web\CampRegistrationController;
+use App\Http\Controllers\Web\LeaderPasswordController;
 use App\Http\Controllers\Web\WelcomeFormController;
 use App\Http\Middleware\BenmpFeedToken;
 use App\Http\Middleware\CheckRole;
@@ -93,6 +94,16 @@ Route::middleware([
     Route::post('/camp/register', [CampRegistrationController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('camp.store');
+
+    // A leader sets their own app password from an emailed link (Oversight).
+    Route::get('/leader/password/{leader}', [LeaderPasswordController::class, 'edit'])
+        ->whereNumber('leader')
+        ->middleware(['signed', 'throttle:20,1'])
+        ->name('leader.password.edit');
+    Route::post('/leader/password/{leader}', [LeaderPasswordController::class, 'update'])
+        ->whereNumber('leader')
+        ->middleware(['signed', 'throttle:10,1'])
+        ->name('leader.password.update');
 
     // Public BENMP Partner Registration (off until benmp:enable), no login.
     Route::get('/benmp', [BenmpRegistrationController::class, 'show'])->name('benmp.form');

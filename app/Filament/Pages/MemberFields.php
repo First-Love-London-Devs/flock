@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HiddenFromOverseers;
+
 use App\Models\Setting;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -12,6 +14,7 @@ use Filament\Pages\Page;
 
 class MemberFields extends Page implements HasForms
 {
+    use HiddenFromOverseers;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-adjustments-horizontal';

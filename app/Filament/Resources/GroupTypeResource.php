@@ -21,7 +21,7 @@ class GroupTypeResource extends Resource
        The group-wide admin (no scope) still manages it. */
     public static function canViewAny(): bool
     {
-        return User::currentScopeIds() === null;
+        return User::currentIsFullAdmin();
     }
 
     protected static ?string $model = GroupType::class;

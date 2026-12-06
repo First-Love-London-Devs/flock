@@ -28,6 +28,9 @@ class AuthController extends Controller
             ]);
         }
 
+        // For the Oversight page's "never signed in". Quietly: not an edit.
+        $leader->forceFill(['last_login_at' => now()])->saveQuietly();
+
         $token = $leader->createToken('api-token')->plainTextToken;
 
         return response()->json([

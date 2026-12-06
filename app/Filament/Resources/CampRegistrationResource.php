@@ -37,7 +37,7 @@ class CampRegistrationResource extends Resource
 
     public static function canAccess(): bool
     {
-        return (bool) Setting::get('camp_enabled', false);
+        return (bool) Setting::get('camp_enabled', false) && parent::canAccess();
     }
 
     public static function form(Form $form): Form

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HiddenFromOverseers;
+
 use App\Filament\Widgets\AttendanceAnalyticsLeague;
 use App\Filament\Widgets\AttendanceAnalyticsStats;
 use App\Filament\Widgets\AttendanceAnalyticsTrend;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\Schema;
 
 class AttendanceAnalytics extends Page
 {
+    use HiddenFromOverseers;
     use HasFiltersForm;
 
     protected static ?string $navigationIcon = 'heroicon-o-chart-bar';

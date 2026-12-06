@@ -23,6 +23,7 @@ class Leader extends Authenticatable
 
     protected $casts = [
         'is_active' => 'boolean',
+        'last_login_at' => 'datetime',
     ];
 
     protected $hidden = [

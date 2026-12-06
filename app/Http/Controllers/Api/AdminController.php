@@ -81,9 +81,7 @@ class AdminController extends Controller
      */
     protected function bacentaTypeIds(): array
     {
-        return GroupType::where('tracks_attendance', true)->get()
-            ->reject(fn ($t) => preg_match('/sonta|ministry/i', (string) $t->slug))
-            ->pluck('id')->map(fn ($v) => (int) $v)->all();
+        return GroupType::bacentaTypeIds();
     }
 
     /** The Sonta/ministry group-type ids (the attendance-tracking ones that aren't Bacentas). */
