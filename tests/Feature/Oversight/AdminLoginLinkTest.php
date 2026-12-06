@@ -153,7 +153,7 @@ class AdminLoginLinkTest extends TestCase
         $this->assertSame('New Person', $user->name);
         $this->assertNotNull($user->email_verified_at);
         $this->assertNull($user->scope_group_id);
-        $this->assertFalse((bool) $user->is_overseer);
+        $this->assertNull($user->oversight_role);
         $this->assertFalse((bool) $user->is_super_admin);
         $this->assertNotEmpty($user->password);
 
@@ -176,7 +176,7 @@ class AdminLoginLinkTest extends TestCase
         $this->assertSame('pat', User::where('email', 'pat@example.test')->value('name'));
 
         $user = $this->adminUser();
-        $user->forceFill(['is_overseer' => true])->save();
+        $user->forceFill(['oversight_role' => User::OVERSIGHT])->save();
         $hash = $user->fresh()->password;
 
         [$code, $output] = $this->runCommand(['email' => 'ada@example.test', '--create' => true, '--name' => 'Renamed']);
@@ -185,7 +185,7 @@ class AdminLoginLinkTest extends TestCase
         $this->assertSame('Login link emailed to ada@example.test', trim($output));
         $this->assertSame('Ada Admin', $user->fresh()->name);
         $this->assertSame($hash, $user->fresh()->password);
-        $this->assertTrue($user->fresh()->is_overseer, 'is_overseer stays with flock:overseer');
+        $this->assertSame(User::OVERSIGHT, $user->fresh()->oversight_role, 'oversight_role stays with flock:oversight');
     }
 
     public function test_command_without_create_refuses_an_unknown_email(): void

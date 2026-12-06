@@ -10,7 +10,7 @@ use Illuminate\Validation\Rules\Password;
 
 /**
  * Where a leader sets (or resets) their own Flock password, from a link an
- * Overseer had emailed to them (OversightActions::sendLoginLink).
+ * Oversight or an Overseer had emailed to them (OversightActions::sendLoginLink).
  *
  * The link is a Laravel signed URL that expires after LINK_MINUTES, and it
  * carries a fingerprint of the leader's current password hash, so it stops

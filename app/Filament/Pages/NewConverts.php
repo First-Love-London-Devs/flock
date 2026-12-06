@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Concerns\HiddenFromOverseers;
-
+use App\Filament\Concerns\HiddenFromOversight;
 use App\Models\Group;
 use App\Models\User;
 use App\Support\NewConvertsCsvExport;
@@ -30,7 +29,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class NewConverts extends Page implements HasForms
 {
-    use HiddenFromOverseers;
+    use HiddenFromOversight;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-sparkles';

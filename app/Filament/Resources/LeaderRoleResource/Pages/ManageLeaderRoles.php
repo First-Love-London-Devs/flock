@@ -4,6 +4,7 @@ namespace App\Filament\Resources\LeaderRoleResource\Pages;
 
 use App\Filament\Resources\LeaderResource;
 use App\Filament\Resources\LeaderRoleResource;
+use App\Models\User;
 use Filament\Actions;
 use Filament\Resources\Components\Tab;
 use Filament\Resources\Pages\ManageRecords;
@@ -26,8 +27,8 @@ class ManageLeaderRoles extends ManageRecords
             return null;
         }
 
-        // An Overseer cannot open the Leaders page the link goes to.
-        if (\App\Models\User::currentIsOverseer()) {
+        // Neither oversight role can open the Leaders page the link goes to.
+        if (User::currentHasOversightAccess()) {
             return $count === 1 ? '1 leader has no role yet.' : "{$count} leaders have no role yet.";
         }
 

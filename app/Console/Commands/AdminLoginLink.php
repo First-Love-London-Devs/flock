@@ -22,8 +22,8 @@ use Illuminate\Support\Str;
  *   php artisan tenants:run flock:admin-login-link --tenants=<id> --argument="email=someone@example.com" --option="create=1" --option="name=Their Name"
  *
  * With --create and no such login, it creates one (unconfined, a long random
- * password nobody sees) first. It never touches is_overseer: that stays with
- * flock:overseer. It never prints the link, the password or any token.
+ * password nobody sees) first. It never touches oversight_role: that stays
+ * with flock:oversight and flock:overseer. It never prints the link, the password or any token.
  */
 class AdminLoginLink extends Command
 {
@@ -36,9 +36,9 @@ class AdminLoginLink extends Command
 
     public function handle(): int
     {
-        // The central users table has no is_overseer column: that means this
+        // The central users table has no oversight_role column: that means this
         // was run outside a tenant.
-        if (! Schema::hasColumn('users', 'is_overseer')) {
+        if (! Schema::hasColumn('users', 'oversight_role')) {
             $this->error('Run this inside a tenant: php artisan tenants:run flock:admin-login-link --tenants=<id> --argument="email=..."');
 
             return self::FAILURE;

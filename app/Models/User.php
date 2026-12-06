@@ -54,7 +54,9 @@ class User extends Authenticatable implements FilamentUser
     public function scopedGroupIds(): ?Collection
     {
         if (! $this->scope_group_id) {
-            return null;
+            // An Overseer is always confined. One with no group (which the
+            // command never allows) sees nothing rather than everything.
+            return $this->isOverseer() ? collect() : null;
         }
 
         $group = $this->scopeGroup;
@@ -95,21 +97,47 @@ class User extends Authenticatable implements FilamentUser
         'password' => 'hashed',
         'is_super_admin' => 'boolean',
         'scope_group_id' => 'integer',
-        'is_overseer' => 'boolean',
     ];
 
+    /** users.oversight_role: the zone-wide role (every church in the tenant). */
+    public const OVERSIGHT = 'oversight';
+
+    /** users.oversight_role: a bishop, confined to the churches under scope_group_id. */
+    public const OVERSEER = 'overseer';
+
     /*
-     * is_overseer is deliberately not fillable: it is only ever switched by
-     * the flock:overseer command, never by a form or a mass update.
+     * oversight_role is deliberately not fillable: it is only ever set by the
+     * flock:oversight and flock:overseer commands, never by a form or a mass
+     * update.
      */
 
-    /** True when this login is an Overseer (see App\Services\Oversight). */
-    public function isOverseer(): bool
+    /** The zone-wide Oversight role: every church and network in the tenant. */
+    public function isOversight(): bool
     {
-        return (bool) $this->is_overseer;
+        return $this->oversight_role === self::OVERSIGHT;
     }
 
-    /** Whether the panel user for this request is an Overseer. */
+    /** An Overseer (bishop): the Oversight pages and fixes for their own churches only. */
+    public function isOverseer(): bool
+    {
+        return $this->oversight_role === self::OVERSEER;
+    }
+
+    /** Either role: sees the Oversight pages and People > Roles, nothing else. */
+    public function hasOversightAccess(): bool
+    {
+        return $this->isOversight() || $this->isOverseer();
+    }
+
+    /** Whether the panel user for this request has the zone-wide Oversight role. */
+    public static function currentIsOversight(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof self && $user->isOversight();
+    }
+
+    /** Whether the panel user for this request is an Overseer (bishop). */
     public static function currentIsOverseer(): bool
     {
         $user = auth()->user();
@@ -117,13 +145,40 @@ class User extends Authenticatable implements FilamentUser
         return $user instanceof self && $user->isOverseer();
     }
 
+    /** Whether the panel user for this request has either oversight role. */
+    public static function currentHasOversightAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof self && $user->hasOversightAccess();
+    }
+
     /**
-     * The group-wide admin: unconfined and not an Overseer. Pages that only
-     * the top admin may use (settings, role types, imports) check this rather
-     * than "unscoped", because an Overseer is unscoped too.
+     * The group ids the Oversight pages and fixes are confined to for this
+     * login: null (the whole tenant) for the Oversight role and the
+     * group-wide admin, the scope group and everything under it for an
+     * Overseer.
+     */
+    public function oversightScopeIds(): ?Collection
+    {
+        return $this->isOversight() ? null : $this->scopedGroupIds();
+    }
+
+    /** oversightScopeIds() for the panel user of this request (null if nobody is signed in). */
+    public static function currentOversightScopeIds(): ?Collection
+    {
+        $user = auth()->user();
+
+        return $user instanceof self ? $user->oversightScopeIds() : null;
+    }
+
+    /**
+     * The group-wide admin: unconfined and neither oversight role. Pages
+     * that only the top admin may use (settings, role types, imports) check
+     * this rather than "unscoped", because the Oversight role is unscoped too.
      */
     public static function currentIsFullAdmin(): bool
     {
-        return static::currentScopeIds() === null && ! static::currentIsOverseer();
+        return static::currentScopeIds() === null && ! static::currentHasOversightAccess();
     }
 }

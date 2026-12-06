@@ -27,7 +27,7 @@ class LeaderRole extends Model
 
     /**
      * Who gave, changed or took back a role, and when. Roles hand out access,
-     * and Overseers change them, so every change is on record.
+     * and the Oversight and Overseer roles change them, so every change is on record.
      */
     public function getActivitylogOptions(): LogOptions
     {

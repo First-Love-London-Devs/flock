@@ -13,6 +13,7 @@ use App\Models\LeaderRole;
 use App\Models\Member;
 use App\Models\Setting;
 use App\Services\PushNotificationService;
+use App\Support\Oversight\OversightScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,14 +25,18 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The fixes an Overseer can make from the Oversight pages.
+ * The fixes the Oversight and Overseer roles can make from the Oversight
+ * pages. Both get the same fixes; an Overseer only inside their own churches.
  *
  * Every method:
  *   - checks Gate 'oversee' itself (throws AuthorizationException if not),
  *     so a page forgetting to check cannot open a hole;
+ *   - checks the target (group, leader or member) is in the caller's reach
+ *     (OversightScope) and refuses with a plain ValidationException message
+ *     if not; remindNotSent quietly leaves out groups outside it;
  *   - writes an activity log entry (log name "oversight") with the signed-in
  *     user as causer;
- *   - returns a short plain message to show the Overseer.
+ *   - returns a short plain message to show on the page.
  *
  * Bad input (unknown ids, invalid schedule, a member with no email for a
  * login link) throws ValidationException with a plain message.
@@ -62,6 +67,9 @@ class OversightActions
 
         $group = Group::find($groupId) ?? $this->fail('group', 'That group no longer exists.');
         $leader = Leader::with('member')->find($leaderId) ?? $this->fail('leader', 'That leader no longer exists.');
+
+        $this->assertGroupInScope($group);
+        $this->assertLeaderInScope($leader);
 
         if ($group->groupType?->slug === 'country') {
             $this->fail('group', 'A country is not led from here. Pick a church or a group in one.');
@@ -106,6 +114,7 @@ class OversightActions
 
         if (is_int($leaderIds)) {
             $leader = Leader::with('member')->find($leaderIds) ?? $this->fail('leader', 'That leader no longer exists.');
+            $this->assertLeaderInScope($leader);
             [$status, $message] = $this->emailLoginLink($leader);
 
             return $status === 'sent' ? $message : $this->fail($status === 'no_email' ? 'email' : 'leader', $message);
@@ -113,6 +122,12 @@ class OversightActions
 
         $ids = array_values(array_unique(array_map('intval', $leaderIds)));
         $leaders = Leader::with('member')->whereIn('id', $ids)->get();
+
+        // Leaders outside an Overseer's churches are refused, not emailed.
+        $outside = $leaders->reject(fn (Leader $l) => OversightScope::hasLeader($l));
+        if ($outside->isNotEmpty()) {
+            $this->fail('leader', $this->notYours($outside->map(fn (Leader $l) => $this->leaderName($l))->implode(', ')));
+        }
 
         $sent = 0;
         $already = 0;
@@ -154,7 +169,7 @@ class OversightActions
         }
 
         // Claim today's link first, in one UPDATE, so two presses (or two
-        // Overseers) at once cannot both send.
+        // people with oversight) at once cannot both send.
         $previous = $leader->login_link_sent_at;
         $now = now();
         $claimed = Leader::whereKey($leader->id)
@@ -248,6 +263,10 @@ class OversightActions
 
         $member = Member::find($memberId) ?? $this->fail('member', 'That member no longer exists.');
 
+        if (! OversightScope::hasMember($member)) {
+            $this->fail('member', $this->notYours($member->full_name));
+        }
+
         $changes = array_filter([
             'phone_number' => filled($phone) ? trim($phone) : null,
             'email' => filled($email) ? mb_strtolower(trim($email)) : null,
@@ -278,7 +297,8 @@ class OversightActions
     /**
      * Push a "please send your attendance" reminder to the leaders of these
      * Bacentas. At most once per group per day: groups already reminded today
-     * are skipped. Non-Bacenta ids are ignored.
+     * are skipped. Non-Bacenta ids, and for an Overseer Bacentas outside
+     * their churches, are ignored.
      *
      * @param  list<int>  $groupIds
      * @return int how many groups were reminded
@@ -288,7 +308,8 @@ class OversightActions
         $this->authorize();
 
         $ids = array_values(array_unique(array_map('intval', $groupIds)));
-        $bacentas = Group::whereIn('id', $ids)
+        $scope = OversightScope::ids();
+        $bacentas = Group::whereIn('id', $scope === null ? $ids : array_values(array_intersect($ids, $scope)))
             ->whereIn('group_type_id', GroupType::bacentaTypeIds())
             ->where('is_active', true)
             ->get(['id', 'name', 'leader_id']);
@@ -299,7 +320,7 @@ class OversightActions
 
         foreach ($bacentas as $bacenta) {
             // Claim today's slot first: the unique key makes this safe against
-            // two Overseers pressing the button at once.
+            // two people pressing the button at once.
             try {
                 $marker = AttendanceNotification::markAsSent($bacenta->id, $today, 0, $bacenta->leader_id, self::REMINDER_TYPE);
             } catch (UniqueConstraintViolationException) {
@@ -344,6 +365,25 @@ class OversightActions
         Gate::authorize('oversee');
     }
 
+    private function assertGroupInScope(Group $group): void
+    {
+        if (! OversightScope::hasGroup($group)) {
+            $this->fail('group', $this->notYours($group->name));
+        }
+    }
+
+    private function assertLeaderInScope(Leader $leader): void
+    {
+        if (! OversightScope::hasLeader($leader)) {
+            $this->fail('leader', $this->notYours($this->leaderName($leader)));
+        }
+    }
+
+    private function notYours(string $what): string
+    {
+        return "{$what} is not in your churches, so you cannot change it from here.";
+    }
+
     private function log(Model $subject, string $description, array $properties = []): void
     {
         activity('oversight')
@@ -367,6 +407,7 @@ class OversightActions
     private function streamFor(int $groupId): Group
     {
         $group = Group::with('groupType')->find($groupId) ?? $this->fail('group', 'That group no longer exists.');
+        $this->assertGroupInScope($group);
 
         if ($group->groupType?->slug === 'stream') {
             return $group;

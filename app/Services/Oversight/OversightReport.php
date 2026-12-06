@@ -12,12 +12,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * What the Overseer sees: every church in the tenant, with a red / amber /
+ * What the Oversight pages show: every church in reach, with a red / amber /
  * green light for its setup, its leaders and its attendance. Read only.
  *
- * Tenant-wide on purpose. An Overseer looks after the whole zone (on the
- * Europe tenant that is every country, network and church at once), so
- * scope_group_id is ignored here. Callers check Gate 'oversee' first.
+ * Tenant-wide by default: the Oversight role looks after the whole zone (on
+ * the Europe tenant that is every country, network and church at once).
+ * scopedTo() narrows it for an Overseer (a bishop) to the churches inside
+ * their scope group: a church is in scope when its own group id is in the
+ * list, and networks follow from the churches. Callers check Gate 'oversee'
+ * first and pass User::oversightScopeIds().
  *
  * WHAT COUNTS AS A CHURCH
  *   The group straight under a country group (group type slug "country"), or,
@@ -93,6 +96,25 @@ class OversightReport
 
     /** Loaded once per instance; every method reads from these. */
     private array $cache = [];
+
+    /** Group ids a church must be among to show, or null for the whole tenant. */
+    private ?array $scope = null;
+
+    /**
+     * A copy confined to these group ids (a scope group and everything under
+     * it), or the whole tenant for null. Only churches whose own group is in
+     * the list show; the church pages refuse any other church as not found.
+     *
+     * @param  iterable<int>|null  $groupIds
+     */
+    public function scopedTo(?iterable $groupIds): static
+    {
+        $copy = clone $this;
+        $copy->cache = [];
+        $copy->scope = $groupIds === null ? null : array_map('intval', collect($groupIds)->values()->all());
+
+        return $copy;
+    }
 
     // ─── Public contract ────────────────────────────────────────────────────
 
@@ -237,7 +259,7 @@ class OversightReport
      * no_app: has signed in, but has no active push token.
      * broken_roles: roles in this church that need fixing (People > Roles >
      * Needs fixing); a deleted group is traced back to the church it sat in.
-     * login_link_sent_at: when an Overseer last emailed them a login link
+     * login_link_sent_at: when someone with oversight last emailed them a login link
      * (ISO 8601), or null.
      *
      * @return array{
@@ -851,9 +873,13 @@ class OversightReport
     {
         return $this->cache['churches'] ??= (function () {
             $countries = $this->countryTypeIds();
+            $inScope = $this->scope === null ? null : array_flip($this->scope);
             $ids = [];
             foreach ($this->liveGroups() as $g) {
                 if (! $g->is_active || in_array($g->group_type_id, $countries, true)) {
+                    continue;
+                }
+                if ($inScope !== null && ! isset($inScope[$g->id])) {
                     continue;
                 }
                 $parent = $g->parent_id ? $this->liveGroup($g->parent_id) : null;

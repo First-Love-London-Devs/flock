@@ -92,26 +92,26 @@ class LeaderRoleResource extends Resource
     }
 
     /**
-     * Roles an Overseer may never hand out, change or take back, on top of
+     * Roles the Oversight and Overseer roles may never hand out, change or take back, on top of
      * the church-wide ones: making someone an admin is not theirs to do.
      */
     public const OVERSEER_WITHHELD_SLUGS = ['admin'];
 
     /**
-     * Country admins and Overseers handle group roles only. Church-wide ones
+     * Country admins and both oversight roles handle group roles only. Church-wide ones
      * (top level, or groupless like benmp-admin) stay with the group-wide admin.
      */
     protected static function groupRolesOnly(): bool
     {
-        return User::currentScopeIds() !== null || User::currentIsOverseer();
+        return User::currentScopeIds() !== null || User::currentHasOversightAccess();
     }
 
-    /** A country admin or Overseer can see a church-wide role but not change or remove it. */
+    /** A country admin, Oversight or Overseer can see a church-wide role but not change or remove it. */
     public static function canManage(Model $record): bool
     {
         $type = $record->roleDefinition;
 
-        if (User::currentIsOverseer() && in_array($type?->slug, self::OVERSEER_WITHHELD_SLUGS, true)) {
+        if (User::currentHasOversightAccess() && in_array($type?->slug, self::OVERSEER_WITHHELD_SLUGS, true)) {
             return false;
         }
 
@@ -133,7 +133,7 @@ class LeaderRoleResource extends Resource
     {
         return RoleDefinition::query()->active()
             ->when(static::groupRolesOnly(), fn (Builder $q) => $q->whereNot(fn (Builder $n) => $n->churchWide()))
-            ->when(User::currentIsOverseer(), fn (Builder $q) => $q->whereNotIn('slug', self::OVERSEER_WITHHELD_SLUGS))
+            ->when(User::currentHasOversightAccess(), fn (Builder $q) => $q->whereNotIn('slug', self::OVERSEER_WITHHELD_SLUGS))
             ->orderByDesc('permission_level')
             ->orderBy('name');
     }

@@ -2,6 +2,8 @@
 
 namespace Tests\Fakes;
 
+use Carbon\Carbon;
+
 /**
  * Stands in for App\Services\Oversight\OversightReport until Mason's class
  * lands, returning exactly the shape in the shared contract. All names and
@@ -10,6 +12,17 @@ namespace Tests\Fakes;
 class FakeOversightReport
 {
     public function __construct(private bool $empty = false) {}
+
+    /** Scope passed by the page on the last call, for tests to check. */
+    public static mixed $lastScope = 'unset';
+
+    /** Records what the page passed; the fake data is the same either way. */
+    public function scopedTo(?iterable $groupIds): static
+    {
+        static::$lastScope = $groupIds === null ? null : collect($groupIds)->map(fn ($v) => (int) $v)->sort()->values()->all();
+
+        return $this;
+    }
 
     private const NETWORKS = [1 => 'Benelux', 2 => 'Germany & Switzerland', 3 => 'Southern Europe'];
 
@@ -118,7 +131,7 @@ class FakeOversightReport
             return [];
         }
 
-        $start = now()->startOfWeek(\Carbon\Carbon::SUNDAY)->subWeeks($weeks - 1);
+        $start = now()->startOfWeek(Carbon::SUNDAY)->subWeeks($weeks - 1);
 
         return collect(self::CHURCHES)->map(function ($c, $id) use ($weeks, $start) {
             [$name, $net, , , , , , , $sun, $mid] = $c;

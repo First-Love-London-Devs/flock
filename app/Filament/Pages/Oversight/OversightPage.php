@@ -2,6 +2,10 @@
 
 namespace App\Filament\Pages\Oversight;
 
+use App\Models\User;
+use App\Support\Oversight\LeaderOptions;
+use App\Support\Oversight\ScheduleForm;
+use Carbon\Carbon;
 use Filament\Actions\Action;
 use Filament\Forms;
 use Filament\Notifications\Notification;
@@ -9,12 +13,12 @@ use Filament\Pages\Page;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
-use App\Support\Oversight\LeaderOptions;
-use App\Support\Oversight\ScheduleForm;
 use Livewire\Attributes\Locked;
 
 /**
- * Shared ground for the Overseer pages.
+ * Shared ground for the Oversight pages, used by both oversight roles: the
+ * Oversight role sees every church in the tenant, an Overseer (a bishop) only
+ * the churches under their scope group.
  *
  * Every page reads through OversightReport and every fix goes through
  * OversightActions, both resolved from the container by name so the pages
@@ -22,7 +26,8 @@ use Livewire\Attributes\Locked;
  * 'oversee' gate lets in; with no gate defined nobody sees them.
  *
  * Nothing here deletes, restores or edits attendance numbers. The only
- * buttons are the five fixes the Overseer is allowed to make.
+ * buttons are the five fixes either role is allowed to make (OversightActions
+ * also refuses an Overseer anything outside their churches).
  */
 abstract class OversightPage extends Page
 {
@@ -52,7 +57,7 @@ abstract class OversightPage extends Page
      */
     public static function reportWeekLabel(): string
     {
-        $sunday = now()->isSunday() ? now()->startOfDay() : now()->previous(\Carbon\Carbon::SUNDAY);
+        $sunday = now()->isSunday() ? now()->startOfDay() : now()->previous(Carbon::SUNDAY);
         $monday = $sunday->copy()->subDays(6);
 
         return 'week of Monday '.$monday->format('j M').' to Sunday '.$sunday->format('j M');
@@ -78,7 +83,7 @@ abstract class OversightPage extends Page
         }
 
         try {
-            $at = \Carbon\Carbon::parse($iso)->setTimezone(self::timezone());
+            $at = Carbon::parse($iso)->setTimezone(self::timezone());
         } catch (\Throwable) {
             return null;
         }
@@ -88,9 +93,33 @@ abstract class OversightPage extends Page
         return ['today' => $today, 'label' => $today ? $at->format('H:i') : $at->format('j M')];
     }
 
+    /** The report, confined to the signed-in login's churches (whole tenant for Oversight). */
     protected function report(): object
     {
-        return app(self::REPORT);
+        return app(self::REPORT)->scopedTo(User::currentOversightScopeIds());
+    }
+
+    /**
+     * For an Overseer, the line under the page heading naming their churches,
+     * e.g. "Your churches: Germany". Null for everyone else.
+     */
+    public static function scopeLabel(): ?string
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || ! $user->isOverseer()) {
+            return null;
+        }
+
+        return 'Your churches: '.($user->scopeGroup?->name ?? 'none set');
+    }
+
+    /** Puts scopeLabel() in front of a page's own subheading. */
+    protected static function withScopeLabel(?string $subheading): ?string
+    {
+        $scope = static::scopeLabel();
+
+        return $scope === null ? $subheading : trim($scope.'. '.($subheading ?? ''));
     }
 
     protected function fixes(): object
@@ -99,7 +128,7 @@ abstract class OversightPage extends Page
     }
 
     /**
-     * Run one fix and tell the Overseer how it went in a toast.
+     * Run one fix and say how it went in a toast.
      *
      * The message is whatever the action returns. A refusal or a validation
      * problem shows as a red toast and keeps the modal open.

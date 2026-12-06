@@ -5,7 +5,10 @@ namespace App\Support\Oversight;
 use App\Models\Leader;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Leader search for the "Assign leader" picker. Read only. */
+/**
+ * Leader search for the "Assign leader" picker. Read only. An Overseer only
+ * finds leaders in their own churches (OversightScope).
+ */
 class LeaderOptions
 {
     /** @return array<int, string> leader id => "Name (username)" */
@@ -18,7 +21,7 @@ class LeaderOptions
 
         $like = '%'.addcslashes($search, '%_\\').'%';
 
-        return Leader::query()
+        return OversightScope::constrainLeaders(Leader::query())
             ->where('is_active', true)
             ->with('member:id,first_name,last_name')
             ->where(fn (Builder $q) => $q
@@ -42,7 +45,7 @@ class LeaderOptions
 
     public static function label(int $leaderId): ?string
     {
-        $leader = Leader::with('member:id,first_name,last_name')->find($leaderId);
+        $leader = OversightScope::constrainLeaders(Leader::query())->with('member:id,first_name,last_name')->find($leaderId);
 
         return $leader ? self::name($leader) : null;
     }
