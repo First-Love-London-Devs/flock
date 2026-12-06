@@ -88,6 +88,35 @@ class FakeOversightReport
         ];
     }
 
+    /** The to-fix list, in the shape OversightReport::toFix() returns. */
+    public function toFix(): array
+    {
+        if ($this->empty) {
+            return ['churches' => [], 'done' => [], 'not_started' => 0];
+        }
+
+        return [
+            'churches' => [
+                ['group_id' => 101, 'name' => 'Hamburg', 'network' => 'Germany & Switzerland', 'worst' => 'red', 'items' => [
+                    ['kind' => 'roles', 'severity' => 'red', 'count' => 2, 'roles' => [
+                        ['role_id' => 1, 'leader' => 'Kofi Mensah', 'role' => 'Cell Leader', 'problem' => 'its group Titus 2 was deleted', 'suggest' => 'JE Choir', 'pastoral' => false],
+                        ['role_id' => 2, 'leader' => 'Ama Owusu', 'role' => 'Pastor', 'problem' => 'no group picked', 'suggest' => 'Hamburg', 'pastoral' => true],
+                    ]],
+                    ['kind' => 'no_pastor', 'severity' => 'red', 'count' => 1, 'suggest' => 'Ama Owusu'],
+                    ['kind' => 'no_admin', 'severity' => 'red', 'count' => 1],
+                    ['kind' => 'no_schedule', 'severity' => 'red', 'count' => 1],
+                    ['kind' => 'attendance', 'severity' => 'red', 'count' => 7, 'sent' => 9, 'expected' => 16],
+                    ['kind' => 'no_leader', 'severity' => 'amber', 'count' => 2, 'names' => ['Steilshoop', 'Wandsbek']],
+                ]],
+                ['group_id' => 104, 'name' => 'Antwerp', 'network' => 'Benelux', 'worst' => 'amber', 'items' => [
+                    ['kind' => 'no_app', 'severity' => 'amber', 'count' => 3, 'names' => ['Ben', 'Eva', 'Jo']],
+                ]],
+            ],
+            'done' => [['group_id' => 108, 'name' => 'Amsterdam', 'network' => 'Benelux']],
+            'not_started' => 27,
+        ];
+    }
+
     public function churchSetup(int $groupId): array
     {
         return [

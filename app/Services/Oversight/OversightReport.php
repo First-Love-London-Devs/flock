@@ -74,7 +74,13 @@ use Illuminate\Support\Facades\DB;
  *   memory, so the query count does not grow with the number of churches.
  *   Use one instance per request.
  *
- * Every state is the string 'red', 'amber' or 'green'.
+ * NOT STARTED
+ *   A church with nothing in it yet (no groups under it, no members and no
+ *   leaders or roles anywhere in it) is 'grey', "Not started", on all three
+ *   lights instead of red. It is a place-holder for a church still to come,
+ *   not something broken, and stays off the to-fix list.
+ *
+ * Every state is the string 'red', 'amber', 'green' or (not started) 'grey'.
  */
 class OversightReport
 {
@@ -84,6 +90,8 @@ class OversightReport
 
     public const GREEN = 'green';
 
+    public const GREY = 'grey';
+
     /** Attendance thresholds, in percent of Bacentas that sent. */
     public const RED_BELOW = 70;
 
@@ -92,7 +100,7 @@ class OversightReport
     /** How many weeks of dots the Bacentas slide-over shows. */
     public const DOT_WEEKS = 6;
 
-    private const RANK = [self::RED => 0, self::AMBER => 1, self::GREEN => 2];
+    private const RANK = [self::RED => 0, self::AMBER => 1, self::GREEN => 2, self::GREY => 3];
 
     /** Loaded once per instance; every method reads from these. */
     private array $cache = [];
@@ -129,7 +137,8 @@ class OversightReport
      *
      * @return array{
      *     totals: array{
-     *         churches: int,
+     *         churches: int,          (started churches only)
+     *         not_started: int,
      *         setup: array{red: int, amber: int, green: int},
      *         leaders: array{red: int, amber: int, green: int},
      *         attendance: array{red: int, amber: int, green: int},
@@ -141,6 +150,7 @@ class OversightReport
      *         red: int,
      *         amber: int,
      *         green: int,
+     *         grey: int,
      *         sunday_pct: ?int,
      *         midweek_pct: ?int,
      *     }>,
@@ -149,7 +159,7 @@ class OversightReport
      *         name: string,
      *         network_id: int,
      *         network: string,
-     *         worst: 'red'|'amber'|'green',
+     *         worst: 'red'|'amber'|'green'|'grey',
      *         setup: array{state: 'red'|'amber'|'green', reasons: list<string>},
      *         leaders: array{state: 'red'|'amber'|'green', reasons: list<string>},
      *         attendance: array{state: 'red'|'amber'|'green', sunday_pct: ?int, midweek_pct: ?int, reasons: list<string>},
@@ -159,12 +169,38 @@ class OversightReport
     public function overview(): array
     {
         $none = [self::RED => 0, self::AMBER => 0, self::GREEN => 0];
-        $totals = ['churches' => 0, 'setup' => $none, 'leaders' => $none, 'attendance' => $none];
+        $totals = ['churches' => 0, 'not_started' => 0, 'setup' => $none, 'leaders' => $none, 'attendance' => $none];
         $networks = [];
         $rows = [];
 
         foreach ($this->churchIds() as $churchId) {
             $network = $this->network($churchId);
+            $net = &$networks[$network->id];
+            $net ??= ['id' => (int) $network->id, 'name' => $network->name, 'churches' => 0,
+                self::RED => 0, self::AMBER => 0, self::GREEN => 0, self::GREY => 0, '_n' => 0, '_sun' => 0, '_mid_n' => 0, '_mid' => 0];
+            $net['churches']++;
+
+            if ($this->notStarted($churchId)) {
+                $grey = ['state' => self::GREY, 'reasons' => ['Not started yet']];
+                $rows[] = [
+                    'group_id' => $churchId,
+                    'name' => $this->group($churchId)->name,
+                    'network_id' => $network->id,
+                    'network' => $network->name,
+                    'worst' => self::GREY,
+                    'setup' => $grey,
+                    'leaders' => $grey,
+                    'attendance' => [...$grey, 'sunday_pct' => null, 'midweek_pct' => null],
+                    '_reds' => 0,
+                    '_ambers' => 0,
+                ];
+                $totals['not_started']++;
+                $net[self::GREY]++;
+                unset($net);
+
+                continue;
+            }
+
             $setup = $this->setupLight($this->buildSetup($churchId));
             $leaders = $this->leadersLight($this->buildLeaders($churchId));
             $attendance = $this->attendanceLight($churchId);
@@ -190,10 +226,6 @@ class OversightReport
             $totals['setup'][$setup['state']]++;
             $totals['leaders'][$leaders['state']]++;
             $totals['attendance'][$attendance['state']]++;
-            $net = &$networks[$network->id];
-            $net ??= ['id' => (int) $network->id, 'name' => $network->name, 'churches' => 0,
-                self::RED => 0, self::AMBER => 0, self::GREEN => 0, '_n' => 0, '_sun' => 0, '_mid_n' => 0, '_mid' => 0];
-            $net['churches']++;
             $net[$worst]++;
             $counts = $this->weekCounts($churchId, $this->weekStarts(1)[0]);
             $net['_n'] += $counts['expected'];
@@ -382,6 +414,204 @@ class OversightReport
         usort($missed, fn ($a, $b) => [-$a['weeks_missed'], $a['name']] <=> [-$b['weeks_missed'], $b['name']]);
 
         return ['not_sent_this_week' => $notSent, 'missed_two_plus' => $missed];
+    }
+
+    /**
+     * The to-fix list: for every started church that is not all good, what is
+     * missing, worst first, so the page can say exactly what to do and link to
+     * where it is done. Worked out from live data each time, so an item drops
+     * off as soon as it is fixed.
+     *
+     * Each item has a kind the page turns into words and a link:
+     *   roles        roles that need fixing; roles lists each one with a
+     *                suggested group (null when nobody can tell)
+     *   no_pastor    no pastor; suggest is a broken role that would fix it
+     *   no_admin     no admin
+     *   no_schedule  no attendance times
+     *   no_login     leaders whose login is off (people lists them)
+     *   attendance   Bacentas that have not sent this week (count of expected)
+     *   no_leader    Bacentas with no leader (groups lists them)
+     *   never_signed_in, no_app   leaders not yet using the app
+     *   empty_groups, missing_contact   smaller gaps
+     *
+     * @return array{
+     *     churches: list<array{group_id: int, name: string, network: string, worst: 'red'|'amber',
+     *         items: list<array{kind: string, severity: 'red'|'amber', count: int, names?: list<string>,
+     *             roles?: list<array{role_id: int, leader: string, role: string, problem: string, suggest: ?string}>,
+     *             suggest?: ?string, sent?: int, expected?: int}>}>,
+     *     done: list<array{group_id: int, name: string, network: string}>,
+     *     not_started: int,
+     * }
+     */
+    public function toFix(): array
+    {
+        $overview = $this->overview();
+        $brokenRoles = $this->brokenRoleDetails();
+        $churches = [];
+        $done = [];
+
+        foreach ($overview['churches'] as $row) {
+            if ($row['worst'] === self::GREY) {
+                continue;
+            }
+            $base = ['group_id' => $row['group_id'], 'name' => $row['name'], 'network' => $row['network']];
+            if ($row['worst'] === self::GREEN) {
+                $done[] = $base;
+
+                continue;
+            }
+
+            $id = $row['group_id'];
+            $setup = $this->buildSetup($id);
+            $leaders = $this->buildLeaders($id);
+            $roles = $brokenRoles[$id] ?? [];
+            $names = fn (array $list, string $key = 'name') => array_map(fn ($r) => $r[$key], $list);
+            $items = [];
+
+            if ($roles) {
+                $items[] = ['kind' => 'roles', 'severity' => self::RED, 'count' => count($roles), 'roles' => $roles];
+            }
+            if (! $setup['pastor']) {
+                $pastorFix = collect($roles)->first(fn ($r) => $r['pastoral'] && $r['suggest'] === $row['name']);
+                $items[] = ['kind' => 'no_pastor', 'severity' => self::RED, 'count' => 1,
+                    'suggest' => $pastorFix ? $pastorFix['leader'] : null];
+            }
+            if (! $setup['admin']) {
+                $items[] = ['kind' => 'no_admin', 'severity' => self::RED, 'count' => 1];
+            }
+            if (! $setup['schedule_set']) {
+                $items[] = ['kind' => 'no_schedule', 'severity' => self::RED, 'count' => 1];
+            }
+            if ($leaders['no_login']) {
+                $items[] = ['kind' => 'no_login', 'severity' => self::RED, 'count' => count($leaders['no_login']),
+                    'names' => $names($leaders['no_login'])];
+            }
+            if (in_array($row['attendance']['state'], [self::RED, self::AMBER], true)) {
+                $counts = $this->weekCounts($id, $this->weekStarts(1)[0]);
+                $items[] = ['kind' => 'attendance', 'severity' => $row['attendance']['state'],
+                    'count' => $counts['expected'] - $counts['sunday'],
+                    'sent' => $counts['sunday'], 'expected' => $counts['expected']];
+            }
+            if ($setup['bacentas_without_leader']) {
+                $items[] = ['kind' => 'no_leader', 'severity' => self::AMBER, 'count' => count($setup['bacentas_without_leader']),
+                    'names' => $names($setup['bacentas_without_leader'])];
+            }
+            if ($leaders['never_logged_in']) {
+                $items[] = ['kind' => 'never_signed_in', 'severity' => self::AMBER, 'count' => count($leaders['never_logged_in']),
+                    'names' => $names($leaders['never_logged_in'])];
+            }
+            if ($leaders['no_app']) {
+                $items[] = ['kind' => 'no_app', 'severity' => self::AMBER, 'count' => count($leaders['no_app']),
+                    'names' => $names($leaders['no_app'])];
+            }
+            if ($setup['empty_groups']) {
+                $items[] = ['kind' => 'empty_groups', 'severity' => self::AMBER, 'count' => count($setup['empty_groups']),
+                    'names' => $names($setup['empty_groups'])];
+            }
+            if ($setup['members_missing_contact']) {
+                $items[] = ['kind' => 'missing_contact', 'severity' => self::AMBER, 'count' => count($setup['members_missing_contact'])];
+            }
+
+            $churches[] = [...$base, 'worst' => $row['worst'], 'items' => $items];
+        }
+
+        return ['churches' => $churches, 'done' => $done, 'not_started' => $overview['totals']['not_started']];
+    }
+
+    /**
+     * Not started: no active group under the church, no active member in it,
+     * and nobody leading it or holding an active role in it.
+     */
+    private function notStarted(int $churchId): bool
+    {
+        $tree = $this->subtree($churchId);
+
+        foreach ($tree as $id) {
+            if ($id !== $churchId && $this->group($id)->is_active) {
+                return false;
+            }
+            if ($this->liveLeader($this->group($id)->leader_id)) {
+                return false;
+            }
+            foreach ($this->membersOf($id) as $m) {
+                if ($m->is_active) {
+                    return false;
+                }
+            }
+            foreach ($this->rolesOn($id) as $r) {
+                if ($r->is_active && $this->liveLeader($r->leader_id)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Every role that needs fixing, by church (the same rule and the same
+     * church as brokenRoleCounts), with who holds it, what is wrong and the
+     * group it most likely belongs on: the church itself for a pastor role,
+     * else the one group the holder already leads in that church.
+     *
+     * @return array<int, list<array{role_id: int, leader: string, role: string, problem: string, suggest: ?string, pastoral: bool}>>
+     */
+    private function brokenRoleDetails(): array
+    {
+        $out = [];
+        foreach ($this->roles() as $r) {
+            if ($r->group_id !== null && $this->liveGroup($r->group_id)) {
+                continue;
+            }
+            if ($r->group_id === null && $r->church_wide) {
+                continue;
+            }
+
+            $churches = $r->group_id !== null
+                ? array_filter([$this->churchOfDeleted((int) $r->group_id)])
+                : $this->churchesOfLeader((int) $r->leader_id);
+
+            $leader = $this->liveLeader($r->leader_id);
+            $deleted = $r->group_id !== null ? $this->allGroups()->get($r->group_id) : null;
+            $pastoral = str_contains(strtolower((string) $r->slug), 'pastor');
+
+            foreach (array_unique($churches) as $churchId) {
+                $out[$churchId][] = [
+                    'role_id' => (int) $r->id,
+                    'leader' => $leader ? $this->leaderName($leader) : 'Unknown leader',
+                    'role' => $r->role_name ?: 'Role',
+                    'problem' => $deleted ? 'its group '.trim($deleted->name).' was deleted' : 'no group picked',
+                    'suggest' => $pastoral
+                        ? trim($this->group($churchId)->name)
+                        : $this->onlyGroupLedIn((int) $r->leader_id, $churchId, (int) $r->id),
+                    'pastoral' => $pastoral,
+                ];
+            }
+        }
+
+        foreach ($out as &$list) {
+            usort($list, fn ($a, $b) => strnatcasecmp($a['leader'], $b['leader']));
+        }
+
+        return $out;
+    }
+
+    /** The name of the one group a leader leads in a church (by group or another role), or null if none or several. */
+    private function onlyGroupLedIn(int $leaderId, int $churchId, int $exceptRoleId): ?string
+    {
+        $groups = [];
+        foreach ($this->subtree($churchId) as $id) {
+            if ($this->group($id)->leader_id === $leaderId) {
+                $groups[$id] = true;
+            }
+            foreach ($this->rolesOn($id) as $r) {
+                if ($r->leader_id === $leaderId && $r->is_active && (int) $r->id !== $exceptRoleId) {
+                    $groups[$id] = true;
+                }
+            }
+        }
+
+        return count($groups) === 1 ? trim($this->group(array_key_first($groups))->name) : null;
     }
 
     /**
@@ -1011,9 +1241,10 @@ class OversightReport
                 ->whereNull('role_definitions.deleted_at'))
             ->whereNull('leader_roles.deleted_at')
             ->select(['leader_roles.id', 'leader_roles.leader_id', 'leader_roles.group_id', 'leader_roles.is_active',
-                'role_definitions.slug', 'role_definitions.permission_level'])
+                'role_definitions.slug', 'role_definitions.permission_level', 'role_definitions.name as role_name'])
             ->get()
             ->each(function ($r) {
+                $r->id = (int) $r->id;
                 $r->leader_id = (int) $r->leader_id;
                 $r->group_id = $r->group_id === null ? null : (int) $r->group_id;
                 $r->is_active = (bool) $r->is_active;

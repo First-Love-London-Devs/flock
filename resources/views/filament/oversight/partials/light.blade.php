@@ -1,8 +1,8 @@
-{{-- One light: icon + words, never colour alone. $state red|amber|green, $text the words, $why optional reasons. --}}
+{{-- One light: icon + words, never colour alone. $state red|amber|green|grey (not started), $text the words, $why optional reasons. --}}
 @php
-    $state = in_array($state ?? null, ['red', 'amber', 'green'], true) ? $state : 'amber';
-    $icon = ['green' => 'heroicon-s-check-circle', 'amber' => 'heroicon-s-exclamation-circle', 'red' => 'heroicon-s-x-circle'][$state];
-    $label = ['green' => 'All good', 'amber' => 'Needs a look', 'red' => 'Needs fixing'][$state];
+    $state = in_array($state ?? null, ['red', 'amber', 'green', 'grey'], true) ? $state : 'amber';
+    $icon = ['green' => 'heroicon-s-check-circle', 'amber' => 'heroicon-s-exclamation-circle', 'red' => 'heroicon-s-x-circle', 'grey' => 'heroicon-s-minus-circle'][$state];
+    $label = ['green' => 'All good', 'amber' => 'Needs a look', 'red' => 'Needs fixing', 'grey' => 'Not started'][$state];
     $text = filled($text ?? null) ? $text : $label;
 @endphp
 <span class="ov-light ov-{{ $state }}-txt">
