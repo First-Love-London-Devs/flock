@@ -74,9 +74,11 @@ class OversightReportTest extends TestCase
 
         $overview = $this->report()->overview();
 
-        $this->assertSame(3, $overview['totals']['churches']);
-        $this->assertSame(['red' => 2, 'amber' => 0, 'green' => 1], $overview['totals']['setup']);
-        $this->assertSame(['red' => 1, 'amber' => 0, 'green' => 2], $overview['totals']['attendance']);
+        // Solo Church has nothing in it yet: not started, counted apart.
+        $this->assertSame(2, $overview['totals']['churches']);
+        $this->assertSame(1, $overview['totals']['not_started']);
+        $this->assertSame(['red' => 1, 'amber' => 0, 'green' => 1], $overview['totals']['setup']);
+        $this->assertSame(['red' => 1, 'amber' => 0, 'green' => 1], $overview['totals']['attendance']);
         $this->assertSame(['Belgium', 'Germany', 'Solo Church'], array_column($overview['networks'], 'name'));
 
         $first = $overview['churches'][0];
@@ -109,9 +111,9 @@ class OversightReportTest extends TestCase
         $this->assertSame(['Belgium', 'Germany', 'Solo Church'], $networks->keys()->all());
         // Sunday 3 of 4 Bacentas; midweek only Antwerp's 2, both sent.
         $this->assertSame(['id' => $this->belgium->id, 'name' => 'Belgium', 'churches' => 2,
-            'red' => 1, 'amber' => 0, 'green' => 1, 'sunday_pct' => 75, 'midweek_pct' => 100], $networks['Belgium']);
+            'red' => 1, 'amber' => 0, 'green' => 1, 'grey' => 0, 'sunday_pct' => 75, 'midweek_pct' => 100], $networks['Belgium']);
         $this->assertSame(['id' => $this->germany->id, 'name' => 'Germany', 'churches' => 1,
-            'red' => 1, 'amber' => 0, 'green' => 0, 'sunday_pct' => 0, 'midweek_pct' => null], $networks['Germany']);
+            'red' => 1, 'amber' => 0, 'green' => 0, 'grey' => 0, 'sunday_pct' => 0, 'midweek_pct' => null], $networks['Germany']);
         $this->assertSame(1, $networks['Solo Church']['churches']);
         $this->assertNull($networks['Solo Church']['sunday_pct']);
         $this->assertNull($networks['Solo Church']['midweek_pct']);
@@ -293,6 +295,8 @@ class OversightReportTest extends TestCase
 
     public function test_a_church_with_no_bacentas_has_nothing_to_send(): void
     {
+        // A pastor makes it a started church; it still has no Bacentas.
+        $this->solo->update(['leader_id' => $this->person('SoloPastor')->id]);
         $this->today();
 
         $row = collect($this->report()->overview()['churches'])->firstWhere('name', 'Solo Church');
@@ -392,6 +396,88 @@ class OversightReportTest extends TestCase
 
         Carbon::setTestNow('2026-12-13 08:00:00'); // next Sunday
         $this->assertSame('2026-12-07', $this->report()->reportWeekStart());
+    }
+
+    public function test_a_church_with_nothing_in_it_is_not_started_not_red(): void
+    {
+        $this->today();
+        $solo = collect($this->report()->overview()['churches'])->firstWhere('name', 'Solo Church');
+
+        $this->assertSame('grey', $solo['worst']);
+        $this->assertSame(['state' => 'grey', 'reasons' => ['Not started yet']], $solo['setup']);
+        $this->assertSame('grey', $solo['leaders']['state']);
+        $this->assertSame('grey', $solo['attendance']['state']);
+        $this->assertSame(1, collect($this->report()->overview()['networks'])->firstWhere('name', 'Solo Church')['grey']);
+
+        // One member is enough to count as started, and then the gaps show red.
+        $this->memberOf($this->solo);
+        $solo = collect($this->report()->overview()['churches'])->firstWhere('name', 'Solo Church');
+        $this->assertSame('red', $solo['worst']);
+    }
+
+    public function test_a_church_with_only_empty_groups_is_still_started(): void
+    {
+        // Like Biel: Bacentas made but nobody in them yet. Those need leaders, so it stays on the list.
+        $biel = $this->church('Biel', $this->germany);
+        $this->bacenta('Biel Bacenta', $this->stream('Biel Stream', $biel), null, 0);
+        $this->today();
+
+        $row = collect($this->report()->overview()['churches'])->firstWhere('name', 'Biel');
+        $this->assertSame('red', $row['worst']);
+    }
+
+    public function test_to_fix_lists_each_church_s_gaps_worst_first_and_drops_them_once_fixed(): void
+    {
+        $this->bacenta('Hamburg Bacenta', $this->hamburgStream);
+        $this->today();
+
+        $fix = $this->report()->toFix();
+
+        $this->assertSame(['Hamburg'], array_column($fix['churches'], 'name'));
+        $this->assertSame(['Antwerp'], array_column($fix['done'], 'name'));
+        $this->assertSame(1, $fix['not_started']);
+        $kinds = array_column($fix['churches'][0]['items'], 'kind');
+        $this->assertSame(['no_pastor', 'no_admin', 'no_schedule', 'attendance', 'no_leader'], $kinds);
+        $attendance = collect($fix['churches'][0]['items'])->firstWhere('kind', 'attendance');
+        $this->assertSame(['sent' => 0, 'expected' => 1], ['sent' => $attendance['sent'], 'expected' => $attendance['expected']]);
+        $this->assertSame(['Hamburg Bacenta'], collect($fix['churches'][0]['items'])->firstWhere('kind', 'no_leader')['names']);
+
+        // Set the times: that item goes.
+        $this->schedule($this->hamburgStream);
+        $kinds = array_column($this->report()->toFix()['churches'][0]['items'], 'kind');
+        $this->assertNotContains('no_schedule', $kinds);
+    }
+
+    public function test_to_fix_suggests_the_group_for_each_broken_role(): void
+    {
+        $church = $this->antwerp['church'];
+        $choir = $this->bacenta('JE Choir', $this->antwerp['stream']);
+
+        // Leads JE Choir and has a cell role whose group was deleted: suggest JE Choir.
+        $sam = $this->person('Sam');
+        $choir->update(['leader_id' => $sam->id]);
+        $gone = $this->bacenta('Titus 2', $this->antwerp['stream']);
+        $this->role($sam, $this->cellLeaderRole, $gone);
+        $gone->delete();
+
+        // A pastor role with no group, held by someone in Antwerp: suggest the church.
+        $pat = $this->person('Pat');
+        $this->memberOf($church)->update([]);
+        $this->role($pat, $this->pastorRole, null);
+        $this->role($pat, $this->cellLeaderRole, $choir);
+        $church->update(['leader_id' => null]);
+        $this->today();
+
+        $antwerp = collect($this->report()->toFix()['churches'])->firstWhere('name', 'Antwerp');
+        $items = collect($antwerp['items'])->keyBy('kind');
+        $roles = collect($items['roles']['roles'])->keyBy('leader');
+
+        $this->assertSame('JE Choir', $roles['Sam Test']['suggest']);
+        $this->assertSame('its group Titus 2 was deleted', $roles['Sam Test']['problem']);
+        $this->assertSame('Antwerp', $roles['Pat Test']['suggest']);
+        $this->assertSame('no group picked', $roles['Pat Test']['problem']);
+        // Fixing Pat's pastor role is also the answer to "No pastor".
+        $this->assertSame('Pat Test', $items['no_pastor']['suggest']);
     }
 
     public function test_deleted_and_inactive_records_are_left_out(): void

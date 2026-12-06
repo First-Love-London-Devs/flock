@@ -30,14 +30,14 @@ class Overview extends OversightPage
     #[Url(as: 'network')]
     public ?int $network = null;
 
-    /** all | red | amber | green */
+    /** all | red | amber | green | grey (not started) */
     #[Url(as: 'show')]
     public string $show = 'all';
 
     #[Url(as: 'q')]
     public string $search = '';
 
-    public const RANK = ['red' => 0, 'amber' => 1, 'green' => 2];
+    public const RANK = ['red' => 0, 'amber' => 1, 'green' => 2, 'grey' => 3];
 
     public function getSubheading(): ?string
     {
@@ -51,7 +51,7 @@ class Overview extends OversightPage
 
     public function setShow(string $show): void
     {
-        $this->show = in_array($show, ['all', 'red', 'amber', 'green'], true) ? $show : 'all';
+        $this->show = in_array($show, ['all', 'red', 'amber', 'green', 'grey'], true) ? $show : 'all';
     }
 
     /**
@@ -81,6 +81,7 @@ class Overview extends OversightPage
             'red' => $searched->where('worst', 'red')->count(),
             'amber' => $searched->where('worst', 'amber')->count(),
             'green' => $searched->where('worst', 'green')->count(),
+            'grey' => $searched->where('worst', 'grey')->count(),
         ];
 
         $shown = $searched
@@ -106,12 +107,22 @@ class Overview extends OversightPage
             'groups' => $groups,
             'sparks' => $this->sparks(),
             'churchCount' => $inNetwork->count(),
+            'toFixCount' => $this->toFixCount($report['churches'] ?? []),
         ];
     }
 
-    /** Totals for one network, counted from its churches. */
+    /** Churches across the whole report that still have something to fix (red or amber). */
+    private function toFixCount(array $churches): int
+    {
+        return collect($churches)->whereIn('worst', ['red', 'amber'])->count();
+    }
+
+    /** Totals for one network, counted from its churches. Not-started churches are counted apart. */
     private function countTotals(Collection $churches): array
     {
+        $notStarted = $churches->where('worst', 'grey')->count();
+        $churches = $churches->where('worst', '!=', 'grey');
+
         $light = fn (string $key) => [
             'red' => $churches->where("{$key}.state", 'red')->count(),
             'amber' => $churches->where("{$key}.state", 'amber')->count(),
@@ -120,6 +131,7 @@ class Overview extends OversightPage
 
         return [
             'churches' => $churches->count(),
+            'not_started' => $notStarted,
             'setup' => $light('setup'),
             'leaders' => $light('leaders'),
             'attendance' => $light('attendance'),

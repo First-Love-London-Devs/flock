@@ -6,6 +6,7 @@ use App\Filament\Pages\Oversight\Attendance;
 use App\Filament\Pages\Oversight\Church;
 use App\Filament\Pages\Oversight\OversightPage;
 use App\Filament\Pages\Oversight\Overview;
+use App\Filament\Pages\Oversight\ToFix;
 use App\Models\Leader;
 use App\Models\Member;
 use App\Models\RoleDefinition;
@@ -136,6 +137,56 @@ class OversightPagesTest extends TestCase
             ->call('setShow', 'all')
             ->set('search', 'ham')
             ->assertSee('Hamburg')->assertDontSee('Amsterdam');
+    }
+
+    public function test_overview_links_to_the_to_fix_list(): void
+    {
+        $this->oversight();
+
+        Livewire::test(Overview::class)->call('load')
+            ->assertSee('Open the to-fix list')
+            ->assertSee(ToFix::getUrl())
+            ->assertSee('Not started');
+    }
+
+    public function test_to_fix_lists_what_is_missing_with_a_step_and_a_link(): void
+    {
+        $this->oversight();
+        $this->assertTrue(ToFix::canAccess());
+
+        Livewire::test(ToFix::class)->call('load')
+            ->assertSee('7 things to fix in 2 churches.')
+            ->assertSee('27 not started yet')
+            ->assertSeeInOrder(['Hamburg', 'Antwerp'])
+            // Broken roles: each one with the group to pick, and a button to Roles > Needs fixing.
+            ->assertSee('2 roles need a group picked')
+            ->assertSee('its group Titus 2 was deleted')
+            ->assertSee('JE Choir')
+            ->assertSee(Church::rolesNeedsFixingUrl(), false)
+            // The pastor role answer covers "No pastor" too.
+            ->assertSee("Fixing Ama Owusu's Pastor role above (set it to Hamburg) also fixes this.")
+            ->assertSee('Only the main web admin can make someone an admin.')
+            ->assertSee(Church::getUrl(['church' => 101, 'tab' => 'setup']))
+            ->assertSee(Church::getUrl(['church' => 101, 'tab' => 'attendance']))
+            ->assertSee('9 of 16 Bacentas sent Sunday attendance')
+            ->assertSee('Steilshoop, Wandsbek')
+            ->assertSee('All good: Amsterdam');
+    }
+
+    public function test_to_fix_says_when_nothing_is_left(): void
+    {
+        $this->app->instance(OversightPage::REPORT, new FakeOversightReport(empty: true));
+        $this->oversight();
+
+        Livewire::test(ToFix::class)->call('load')->assertSee('Nothing left to fix.');
+    }
+
+    public function test_to_fix_is_hidden_from_anyone_the_gate_refuses(): void
+    {
+        $this->plainAdmin();
+
+        $this->assertFalse(ToFix::canAccess());
+        Livewire::test(ToFix::class)->assertForbidden();
     }
 
     public function test_overview_has_an_empty_state(): void
