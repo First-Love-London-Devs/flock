@@ -1,7 +1,7 @@
 @php
     try {
-        $logoDark = \App\Models\Setting::get('church_logo_dark');
-        $logo = \App\Models\Setting::get('church_logo');
+        $logoDark = \App\Models\Setting::fileUrl('church_logo_dark');
+        $logo = \App\Models\Setting::fileUrl('church_logo');
         $name = \App\Models\Setting::get('church_name', 'Flock');
         $displayLogo = ($dark ?? false) ? ($logoDark ?: $logo) : $logo;
     } catch (\Throwable $e) {
