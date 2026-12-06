@@ -13,21 +13,18 @@ class BrandingController extends Controller
     {
         $tenant = tenant();
 
-        $logo = Setting::get('church_logo');
-        $logoDark = Setting::get('church_logo_dark');
-
-        // Build full URL for logos if they exist
-        $baseUrl = $request->getSchemeAndHttpHost();
+        $logo = Setting::fileUrl('church_logo');
+        $logoDark = Setting::fileUrl('church_logo_dark');
 
         return response()->json([
             'success' => true,
             'data' => [
-                'church_name' => Setting::get('church_name', $tenant->church_name),
+                'church_name' => Setting::get('church_name', $tenant?->church_name),
                 'tagline' => Setting::get('church_tagline'),
                 'color_primary' => Setting::get('color_primary'),
                 'color_secondary' => Setting::get('color_secondary'),
-                'logo' => $logo ? $baseUrl . $logo : null,
-                'logo_dark' => $logoDark ? $baseUrl . $logoDark : null,
+                'logo' => $logo,
+                'logo_dark' => $logoDark,
             ],
         ]);
     }

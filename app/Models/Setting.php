@@ -31,6 +31,28 @@ class Setting extends Model
         };
     }
 
+    /**
+     * Public link for a file setting such as church_logo. These are stored as
+     * '/storage/<path>' on the church's public disk; build the link through the
+     * disk so it reaches the church's own files. Full URLs pass through.
+     */
+    public static function fileUrl(string $key): ?string
+    {
+        $value = static::get($key);
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_URL)) {
+            return $value;
+        }
+
+        return \Illuminate\Support\Facades\Storage::disk('public')->url(
+            \Illuminate\Support\Str::after($value, '/storage/')
+        );
+    }
+
     public static function set(string $key, $value, string $type = 'string'): void
     {
         $storeValue = is_array($value) ? json_encode($value) : (string) $value;

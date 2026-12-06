@@ -78,9 +78,13 @@ class TenancyServiceProvider extends ServiceProvider
             ],
 
             Events\BootstrappingTenancy::class => [],
-            Events\TenancyBootstrapped::class => [],
+            Events\TenancyBootstrapped::class => [
+                \App\Listeners\PointPublicDiskAtTenantAssets::class,
+            ],
             Events\RevertingToCentralContext::class => [],
-            Events\RevertedToCentralContext::class => [],
+            Events\RevertedToCentralContext::class => [
+                \App\Listeners\PointPublicDiskAtTenantAssets::class,
+            ],
 
             // Resource syncing
             Events\SyncedResourceSaved::class => [
