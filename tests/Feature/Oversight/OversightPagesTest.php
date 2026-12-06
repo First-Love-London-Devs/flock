@@ -1,0 +1,332 @@
+<?php
+
+namespace Tests\Feature\Oversight;
+
+use App\Filament\Pages\Oversight\Attendance;
+use App\Filament\Pages\Oversight\Church;
+use App\Filament\Pages\Oversight\Overview;
+use App\Filament\Pages\Oversight\OversightPage;
+use App\Models\Leader;
+use App\Models\Member;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\Fakes\FakeOversightActions;
+use Tests\Fakes\FakeOversightReport;
+use Tests\TestCase;
+
+/**
+ * The Overseer's web admin pages, driven by the contract fakes.
+ *
+ * The pages only read through OversightReport and only change things through
+ * OversightActions, so binding fakes for both covers the UI end to end.
+ */
+class OversightPagesTest extends TestCase
+{
+    private FakeOversightActions $fixes;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->fixes = new FakeOversightActions;
+        $this->app->instance(OversightPage::REPORT, new FakeOversightReport);
+        $this->app->instance(OversightPage::ACTIONS, $this->fixes);
+
+        // Mason's gate is the real one; this mirrors it for the fake.
+        Gate::define('oversee', fn (User $user) => $user->email === 'overseer@example.test');
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    private function overseer(): void
+    {
+        $this->actingAs(User::create(['name' => 'Overseer', 'email' => 'overseer@example.test', 'password' => 'secret-pass']));
+    }
+
+    private function plainAdmin(): void
+    {
+        $this->actingAs(User::create(['name' => 'Admin', 'email' => 'admin@example.test', 'password' => 'secret-pass']));
+    }
+
+    public function test_pages_are_hidden_from_anyone_the_gate_refuses(): void
+    {
+        $this->plainAdmin();
+
+        $this->assertFalse(Overview::canAccess());
+        $this->assertFalse(Attendance::canAccess());
+        $this->assertFalse(Church::canAccess());
+        Livewire::test(Overview::class)->assertForbidden();
+        Livewire::test(Attendance::class)->assertForbidden();
+    }
+
+    public function test_pages_stay_hidden_when_no_gate_is_defined(): void
+    {
+        $this->app->forgetInstance(\Illuminate\Contracts\Auth\Access\Gate::class);
+        Gate::clearResolvedInstances();
+        $gate = new \Illuminate\Auth\Access\Gate($this->app, fn () => auth()->user());
+        $this->app->instance(\Illuminate\Contracts\Auth\Access\Gate::class, $gate);
+        $this->overseer();
+
+        $this->assertFalse(Overview::canAccess());
+    }
+
+    public function test_the_overseer_sees_the_oversight_group_in_the_menu(): void
+    {
+        $this->overseer();
+
+        $this->assertTrue(Overview::canAccess());
+        $this->assertSame('Oversight', Overview::getNavigationGroup());
+        $this->assertSame('Oversight', Attendance::getNavigationGroup());
+        $this->assertFalse(Church::shouldRegisterNavigation());
+    }
+
+    public function test_overview_shows_a_loading_state_then_every_church_worst_first(): void
+    {
+        $this->overseer();
+
+        $page = Livewire::test(Overview::class)->assertSee('Loading');
+
+        $page->call('load')
+            ->assertDontSee('Loading the latest')
+            ->assertSeeInOrder(['Hamburg', 'Lisbon', 'Rome', 'Amsterdam'])
+            ->assertSee(['Benelux', 'Germany &amp; Switzerland', 'Southern Europe'], false)
+            ->assertSee('No admin')
+            ->assertSee('Needs fixing')->assertSee('Needs a look')->assertSee('All good');
+    }
+
+    public function test_overview_groups_by_network_and_filters_to_one(): void
+    {
+        $this->overseer();
+
+        Livewire::test(Overview::class)->call('load')
+            ->call('setNetwork', 1)
+            ->assertSee('Antwerp')->assertSee('Amsterdam')
+            ->assertDontSee('Hamburg')->assertDontSee('Lisbon')
+            ->call('setNetwork', null)
+            ->assertSee('Hamburg');
+    }
+
+    public function test_overview_filters_by_state_and_search(): void
+    {
+        $this->overseer();
+
+        Livewire::test(Overview::class)->call('load')
+            ->call('setShow', 'green')
+            ->assertSee('Amsterdam')->assertDontSee('Hamburg')
+            ->call('setShow', 'all')
+            ->set('search', 'ham')
+            ->assertSee('Hamburg')->assertDontSee('Amsterdam');
+    }
+
+    public function test_overview_has_an_empty_state(): void
+    {
+        $this->app->instance(OversightPage::REPORT, new FakeOversightReport(empty: true));
+        $this->overseer();
+
+        Livewire::test(Overview::class)->call('load')->assertSee('Nothing to show yet');
+        Livewire::test(Attendance::class)->call('load')->assertSee('Nothing to show yet');
+    }
+
+    public function test_church_setup_tab_lists_the_gaps_by_name(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->assertSee('Antwerp')
+            ->assertSee('Ps. Samuel Adjei')
+            ->assertSee('Berchem')->assertSee('Mortsel')->assertSee('Hoboken')
+            ->assertSee('Grace Nyarko')->assertSee('Phone and email')
+            ->assertSee('Assign leader')->assertSee('Set schedule')->assertSee('Add phone/email');
+    }
+
+    public function test_an_unknown_church_is_not_found(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 999])->test(Church::class)->call('load')->assertNotFound();
+    }
+
+    public function test_assign_leader_calls_the_action_and_toasts_its_message(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('assignLeader', data: ['leader_id' => 77], arguments: ['groupId' => 501, 'name' => 'Berchem'])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Leader assigned.');
+
+        $this->assertSame([['assignGroupLeader', [501, 77]]], $this->fixes->calls);
+    }
+
+    public function test_assign_leader_needs_a_leader_picked(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('assignLeader', data: ['leader_id' => null], arguments: ['groupId' => 501])
+            ->assertHasActionErrors(['leader_id' => 'required']);
+
+        $this->assertSame([], $this->fixes->calls);
+    }
+
+    public function test_the_leader_picker_finds_leaders_by_name(): void
+    {
+        $member = Member::factory()->create(['first_name' => 'Felix', 'last_name' => 'Amoako']);
+        $leader = Leader::factory()->create(['member_id' => $member->id, 'username' => 'famoako', 'is_active' => true]);
+
+        $this->assertSame([$leader->id => 'Felix Amoako'], \App\Support\Oversight\LeaderOptions::search('felix am'));
+        $this->assertSame('Felix Amoako', \App\Support\Oversight\LeaderOptions::label($leader->id));
+        $this->assertSame([], \App\Support\Oversight\LeaderOptions::search('  '));
+    }
+
+    public function test_set_schedule_sends_the_schedule_form_fields(): void
+    {
+        $this->overseer();
+        $role = \App\Models\RoleDefinition::create(['name' => 'Cell Leader', 'slug' => 'cell-leader-x', 'permission_level' => 40, 'is_active' => true]);
+
+        Livewire::withQueryParams(['church' => 102])->test(Church::class)->call('load')
+            ->callAction('setSchedule', data: [
+                'role_definition_id' => $role->id, 'day_of_week' => 0, 'start_time' => '10:30', 'end_time' => '14:00', 'is_active' => true,
+            ], arguments: ['groupId' => 102])
+            ->assertHasNoActionErrors()
+            ->assertNotified('Schedule saved.');
+
+        [$method, [$groupId, $schedule]] = $this->fixes->calls[0];
+        $this->assertSame('updateSchedule', $method);
+        $this->assertSame(102, $groupId);
+        $this->assertSame($role->id, (int) $schedule['role_definition_id']);
+        $this->assertSame(0, (int) $schedule['day_of_week']);
+        $this->assertStringStartsWith('10:30', $schedule['start_time']);
+    }
+
+    public function test_add_contact_sends_only_what_was_filled_in(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('addContact', data: ['phone' => '+32 470 12 34 56', 'email' => ''], arguments: ['memberId' => 903, 'missing' => ['phone', 'email']])
+            ->assertNotified('Contact details saved.');
+
+        $this->assertSame([['updateMemberContact', [903, '+32 470 12 34 56', null]]], $this->fixes->calls);
+    }
+
+    public function test_add_contact_needs_something_filled_in(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('addContact', data: ['phone' => '', 'email' => ''], arguments: ['memberId' => 903, 'missing' => ['phone', 'email']])
+            ->assertHasActionErrors(['phone', 'email']);
+
+        $this->assertSame([], $this->fixes->calls);
+    }
+
+    public function test_a_refused_fix_shows_a_red_toast(): void
+    {
+        $this->overseer();
+        $this->fixes->throw = new AuthorizationException;
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('sendLoginLink', arguments: ['leaderId' => 11])
+            ->assertNotified('You are not allowed to make that change.');
+    }
+
+    public function test_a_validation_problem_shows_its_message(): void
+    {
+        $this->overseer();
+        $this->fixes->throw = ValidationException::withMessages(['email' => 'That email is already used by another member.']);
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->callAction('addContact', data: ['email' => 'x@example.test'], arguments: ['memberId' => 902, 'missing' => ['email']])
+            ->assertNotified('That email is already used by another member.');
+    }
+
+    public function test_leaders_tab_offers_login_links_and_points_broken_roles_at_the_roles_page(): void
+    {
+        $this->overseer();
+
+        $page = Livewire::withQueryParams(['church' => 101, 'tab' => 'leaders'])->test(Church::class)->call('load')
+            ->assertSee('Kwame Asante')->assertSee('No Flock login')
+            ->assertSee('Nana Ampofo')->assertSee('Never logged in')
+            ->assertSee('Akosua Frimpong')->assertSee('No app')
+            ->assertSee('Send login link')
+            ->assertSee('Needs fixing')
+            ->assertSee(e(Church::rolesNeedsFixingUrl()), false)
+            ->assertDontSee('password', false);
+
+        $page->call('setWho', 'no_app')->assertDontSee('Kwame Asante')->assertSee('Akosua Frimpong');
+
+        $page->callAction('sendLoginLink', arguments: ['leaderId' => 11, 'name' => 'Kwame Asante'])
+            ->assertNotified('Login link sent.');
+        $this->assertSame([['sendLoginLink', [11]]], $this->fixes->calls);
+    }
+
+    public function test_the_broken_roles_link_opens_the_needs_fixing_tab(): void
+    {
+        $this->overseer();
+
+        $this->assertStringContainsString('activeTab=fix', Church::rolesNeedsFixingUrl());
+    }
+
+    public function test_church_attendance_tab_shows_both_lists_with_dots(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 101, 'tab' => 'attendance'])->test(Church::class)->call('load')
+            ->assertSee('Altona')->assertSee('No leader')->assertSee('Remind all not sent')
+            ->call('setList', 'missed')
+            ->assertSee('3 weeks')->assertSee('ov-dot-missed', false)->assertSee('ov-dot-none', false);
+    }
+
+    public function test_attendance_page_lists_churches_and_opens_the_slide_over(): void
+    {
+        $this->overseer();
+
+        Livewire::test(Attendance::class)->call('load')
+            ->assertSeeInOrder(['Lisbon', 'Hamburg'])
+            ->call('openChurch', 101)
+            ->assertSet('church', 101)
+            ->assertDispatched('open-modal', id: 'oversight-bacentas')
+            ->assertSee('Kwame Asante')
+            ->call('setNetwork', 1)
+            ->assertSee('Antwerp')->assertDontSee('Lisbon');
+    }
+
+    public function test_attendance_opens_the_church_named_in_the_link(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 101])->test(Attendance::class)->call('load')
+            ->assertDispatched('open-modal', id: 'oversight-bacentas')
+            ->assertSee('Steilshoop');
+    }
+
+    public function test_remind_one_and_remind_all(): void
+    {
+        $this->overseer();
+
+        Livewire::test(Attendance::class)->call('load')->call('openChurch', 101)
+            ->callAction('remind', arguments: ['groupIds' => [701], 'name' => 'Altona'])
+            ->assertNotified('Reminder sent to 1 leader.')
+            ->callAction('remind', arguments: ['groupIds' => [701, 702, 703]])
+            ->assertNotified('Reminder sent to 3 leaders.');
+
+        $this->assertSame([['remindNotSent', [[701]]], ['remindNotSent', [[701, 702, 703]]]], $this->fixes->calls);
+    }
+
+    public function test_there_is_no_delete_restore_or_edit_attendance_button(): void
+    {
+        $this->overseer();
+
+        foreach (['setup', 'leaders', 'attendance'] as $tab) {
+            Livewire::withQueryParams(['church' => 101, 'tab' => $tab])->test(Church::class)->call('load')
+                ->assertDontSee('Delete')->assertDontSee('Restore')->assertDontSee('Edit attendance');
+        }
+        Livewire::test(Overview::class)->call('load')->assertDontSee('Delete')->assertDontSee('Restore');
+        Livewire::test(Attendance::class)->call('load')->call('openChurch', 101)->assertDontSee('Delete')->assertDontSee('Restore');
+    }
+}

@@ -1,0 +1,129 @@
+<x-filament-panels::page>
+    @include('filament.oversight.partials.styles')
+
+    <div wire:init="load">
+    @if (! $ready)
+        @include('filament.oversight.partials.loading')
+    @else
+        @php
+            $d = $this->data();
+            $t = $d['totals'];
+            $total = max(0, (int) ($t['churches'] ?? 0));
+            $pct = fn (int $n) => $total ? round($n / $total * 100) : 0;
+            $cards = [
+                'setup' => ['Churches fully set up', 'set up'],
+                'leaders' => ['Leaders all on Flock', 'all good'],
+                'attendance' => ['Attendance coming in', '90% or more sent'],
+            ];
+        @endphp
+
+        <div class="ov">
+            <div class="ov-toolbar">
+                <p class="ov-sub">
+                    {{ $total }} {{ \Illuminate\Support\Str::plural('church', $total) }}
+                    @if ($this->network !== null) in {{ collect($d['networks'])->firstWhere('id', $this->network)['name'] ?? 'this network' }} @else across every network @endif
+                    · week of Sunday {{ now()->startOfWeek(\Carbon\Carbon::SUNDAY)->format('j M') }}
+                </p>
+                @include('filament.oversight.partials.legend')
+            </div>
+
+            @if (! count($d['networks']) && ! $d['churchCount'])
+                @include('filament.oversight.partials.empty')
+            @else
+                <div class="ov-stats">
+                    <div class="ov-card ov-stat">
+                        <div class="ov-stat-label">Churches</div>
+                        <div class="ov-stat-value">{{ $total }}</div>
+                        <div class="ov-stat-note">{{ count($d['networks']) }} {{ \Illuminate\Support\Str::plural('network', count($d['networks'])) }}</div>
+                    </div>
+                    @foreach ($cards as $key => [$label, $greenWords])
+                        @php $l = $t[$key] ?? ['red' => 0, 'amber' => 0, 'green' => 0]; @endphp
+                        <div class="ov-card ov-stat">
+                            <div class="ov-stat-label">{{ $label }}</div>
+                            <div class="ov-stat-value">{{ $l['green'] }}<small>of {{ $total }}</small></div>
+                            <div class="ov-bar" role="img" aria-label="{{ $l['green'] }} all good, {{ $l['amber'] }} need a look, {{ $l['red'] }} need fixing">
+                                <span style="width:{{ $pct($l['green']) }}%;background:rgb(var(--success-500))"></span>
+                                <span style="width:{{ $pct($l['amber']) }}%;background:rgb(var(--warning-400))"></span>
+                                <span style="width:{{ $pct($l['red']) }}%;background:rgb(var(--danger-500))"></span>
+                            </div>
+                            <div class="ov-stat-note">{{ $l['red'] }} need fixing · {{ $l['amber'] }} need a look</div>
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="ov-toolbar">
+                    <div class="ov-chips" role="group" aria-label="Network">
+                        <button type="button" class="ov-chip" wire:click="setNetwork(null)" aria-pressed="{{ $this->network === null ? 'true' : 'false' }}">All networks</button>
+                        @foreach ($d['networks'] as $n)
+                            <button type="button" class="ov-chip" wire:click="setNetwork({{ (int) $n['id'] }})" aria-pressed="{{ $this->network === (int) $n['id'] ? 'true' : 'false' }}">{{ $n['name'] }}</button>
+                        @endforeach
+                    </div>
+                    <div class="ov-search">
+                        <x-filament::input.wrapper prefix-icon="heroicon-o-magnifying-glass">
+                            <x-filament::input type="search" wire:model.live.debounce.300ms="search" placeholder="Search churches" maxlength="100" aria-label="Search churches" />
+                        </x-filament::input.wrapper>
+                    </div>
+                </div>
+
+                <div class="ov-chips" role="group" aria-label="Show">
+                    @foreach (['all' => 'All', 'red' => 'Needs fixing', 'amber' => 'Needs a look', 'green' => 'All good'] as $key => $label)
+                        <button type="button" class="ov-chip" wire:click="setShow('{{ $key }}')" aria-pressed="{{ $this->show === $key ? 'true' : 'false' }}">{{ $label }} <b>{{ $d['counts'][$key] }}</b></button>
+                    @endforeach
+                </div>
+
+                @forelse ($d['groups'] as $group)
+                    <div class="ov-card" wire:key="network-{{ $group['id'] }}">
+                        <div class="ov-network-head">
+                            {{ $group['name'] }}
+                            <span class="ov-muted" style="font-weight:400">{{ count($group['churches']) }} {{ \Illuminate\Support\Str::plural('church', count($group['churches'])) }}</span>
+                        </div>
+                        <div class="ov-table-wrap">
+                            <table class="ov-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width:16%">Church</th>
+                                        <th style="width:22%">Setup</th>
+                                        <th style="width:22%">Leaders</th>
+                                        <th style="width:18%">Attendance this week</th>
+                                        <th>Sunday</th>
+                                        <th>Midweek</th>
+                                        <th>Last 6 Sundays</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($group['churches'] as $church)
+                                        @php
+                                            $url = \App\Filament\Pages\Oversight\Church::getUrl(['church' => $church['group_id']]);
+                                            $spark = $d['sparks'][$church['group_id']] ?? [];
+                                        @endphp
+                                        <tr class="ov-click" wire:key="church-{{ $church['group_id'] }}" onclick="if (! event.target.closest('a,button')) window.location = '{{ $url }}'">
+                                            <td><a class="ov-name" href="{{ $url }}">{{ $church['name'] }}</a></td>
+                                            <td>@include('filament.oversight.partials.lightcell', ['light' => $church['setup'], 'fallback' => null])</td>
+                                            <td>@include('filament.oversight.partials.lightcell', ['light' => $church['leaders'], 'fallback' => null])</td>
+                                            <td>@include('filament.oversight.partials.lightcell', ['light' => $church['attendance'], 'fallback' => null])</td>
+                                            <td class="ov-num">{{ isset($church['attendance']['sunday_pct']) ? $church['attendance']['sunday_pct'].'%' : '–' }}</td>
+                                            <td class="ov-num">{{ isset($church['attendance']['midweek_pct']) ? $church['attendance']['midweek_pct'].'%' : '–' }}</td>
+                                            <td>
+                                                <span class="ov-spark" role="img" aria-label="Sunday attendance sent, last six weeks: {{ collect($spark)->map(fn ($p) => $p === null ? 'none' : $p.'%')->implode(', ') }}">
+                                                    @foreach ($spark as $p)
+                                                        <span @class(['ov-none' => $p === null]) style="height:{{ $p === null ? 2 : max(3, round($p / 100 * 24)) }}px"></span>
+                                                    @endforeach
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                @empty
+                    @include('filament.oversight.partials.empty', [
+                        'title' => 'No churches match',
+                        'body' => 'Try another network, or clear the search.',
+                    ])
+                @endforelse
+            @endif
+        </div>
+    @endif
+    </div>
+</x-filament-panels::page>

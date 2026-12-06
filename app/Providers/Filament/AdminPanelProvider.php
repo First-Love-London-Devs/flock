@@ -39,6 +39,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->navigationGroups([
+                NavigationGroup::make('Oversight'),
                 NavigationGroup::make('Church Structure'),
                 NavigationGroup::make('People'),
                 NavigationGroup::make('Attendance'),
