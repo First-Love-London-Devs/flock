@@ -58,6 +58,36 @@ abstract class OversightPage extends Page
         return 'week of Monday '.$monday->format('j M').' to Sunday '.$sunday->format('j M');
     }
 
+    /** The church's own timezone, the one the once-a-day limits are counted in. */
+    public static function timezone(): string
+    {
+        return (function_exists('tenant') ? tenant()?->getTimezone() : null) ?? config('church.timezone', 'Europe/London');
+    }
+
+    /**
+     * When a link or reminder went, for the row that shows it: "09:40" if it
+     * was today (so the button is gone until tomorrow), "3 Dec" if earlier,
+     * null if never.
+     *
+     * @return array{today: bool, label: string}|null
+     */
+    public static function sentWhen(?string $iso): ?array
+    {
+        if (blank($iso)) {
+            return null;
+        }
+
+        try {
+            $at = \Carbon\Carbon::parse($iso)->setTimezone(self::timezone());
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $today = $at->isSameDay(now(self::timezone()));
+
+        return ['today' => $today, 'label' => $today ? $at->format('H:i') : $at->format('j M')];
+    }
+
     protected function report(): object
     {
         return app(self::REPORT);
@@ -113,10 +143,18 @@ abstract class OversightPage extends Page
                     ->getSearchResultsUsing(fn (string $search) => LeaderOptions::search($search))
                     ->getOptionLabelUsing(fn ($value) => LeaderOptions::label((int) $value))
                     ->required(),
+                Forms\Components\Checkbox::make('send_login_link')
+                    ->label('Send them a login link by email')
+                    ->helperText('They set their own password. At most one link a day.')
+                    ->default(true),
             ])
             ->action(fn (Action $action, array $arguments, array $data) => $this->runFix(
                 $action,
-                fn ($fixes) => $fixes->assignGroupLeader((int) $arguments['groupId'], (int) $data['leader_id']),
+                fn ($fixes) => $fixes->assignGroupLeader(
+                    (int) $arguments['groupId'],
+                    (int) $data['leader_id'],
+                    (bool) ($data['send_login_link'] ?? false),
+                ),
             ));
     }
 
@@ -140,7 +178,11 @@ abstract class OversightPage extends Page
     public function addContactAction(): Action
     {
         return Action::make('addContact')
-            ->label('Add phone/email')
+            ->label(fn (array $arguments) => match ($arguments['missing'] ?? ['phone', 'email']) {
+                ['phone'] => 'Add phone',
+                ['email'] => 'Add email',
+                default => 'Add phone/email',
+            })
             ->icon('heroicon-m-phone')
             ->size('sm')
             ->color('gray')
@@ -173,31 +215,45 @@ abstract class OversightPage extends Page
             ));
     }
 
+    /**
+     * One leader (leaderId) or several at once (leaderIds, for "Send login
+     * links to all"). The action itself keeps it to one link per leader a day.
+     */
     public function sendLoginLinkAction(): Action
     {
+        $many = fn (array $arguments) => isset($arguments['leaderIds']);
+        $count = fn (array $arguments) => count($arguments['leaderIds'] ?? []);
+
         return Action::make('sendLoginLink')
-            ->label('Send login link')
+            ->label(fn (array $arguments) => $many($arguments) ? 'Send login links to all '.$count($arguments) : 'Send login link')
             ->icon('heroicon-m-paper-airplane')
             ->size('sm')
-            ->color('gray')
+            ->color(fn (array $arguments) => $many($arguments) ? 'primary' : 'gray')
             ->requiresConfirmation()
             ->modalIcon('heroicon-o-paper-airplane')
-            ->modalHeading(fn (array $arguments) => 'Send '.($arguments['name'] ?? 'this leader').' a login link?')
-            ->modalDescription('They get a link to set their own password. If they have no Flock login yet, one is made for them first. Nobody sees the password.')
-            ->modalSubmitActionLabel('Send link')
+            ->modalHeading(fn (array $arguments) => $many($arguments)
+                ? 'Send login links to '.$count($arguments).' leaders?'
+                : 'Send '.($arguments['name'] ?? 'this leader').' a login link?')
+            ->modalDescription(fn (array $arguments) => ($many($arguments)
+                ? 'Each of them gets an email with a link to set their own password. '
+                : 'They get an email with a link to set their own password. ')
+                .'If they have no Flock login yet, one is made for them first. Nobody sees the password, and nobody gets more than one link a day.')
+            ->modalSubmitActionLabel(fn (array $arguments) => $many($arguments) ? 'Send links' : 'Send link')
             ->action(fn (Action $action, array $arguments) => $this->runFix(
                 $action,
-                fn ($fixes) => $fixes->sendLoginLink((int) $arguments['leaderId']),
+                fn ($fixes) => $fixes->sendLoginLink($many($arguments)
+                    ? array_values(array_unique(array_map('intval', $arguments['leaderIds'])))
+                    : (int) $arguments['leaderId']),
             ));
     }
 
     public function remindAction(): Action
     {
         return Action::make('remind')
-            ->label(fn (array $arguments) => count($arguments['groupIds'] ?? []) > 1 ? 'Remind all not sent' : 'Remind')
+            ->label(fn (array $arguments) => count($arguments['groupIds'] ?? []) > 1 ? 'Remind all not sent ('.count($arguments['groupIds']).')' : 'Remind')
             ->icon('heroicon-m-bell-alert')
             ->size('sm')
-            ->color('gray')
+            ->color(fn (array $arguments) => count($arguments['groupIds'] ?? []) > 1 ? 'primary' : 'gray')
             ->requiresConfirmation()
             ->modalIcon('heroicon-o-bell-alert')
             ->modalHeading(fn (array $arguments) => count($arguments['groupIds'] ?? []) > 1

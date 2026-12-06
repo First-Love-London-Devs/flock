@@ -82,6 +82,19 @@
     .ov-grid-wide { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
     @media (min-width: 1100px) { .ov-grid-wide { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); } }
     .ov-search { min-width: 15rem; }
+    .ov-done { display: inline-flex; align-items: center; gap: .25rem; font-size: .8125rem; font-weight: 600; color: rgb(var(--success-700)); white-space: nowrap; }
+    .dark .ov-done { color: rgb(var(--success-400)); }
+    .ov-done-icon { width: 1rem; height: 1rem; }
+    button.ov-network-head { width: 100%; text-align: left; cursor: pointer; flex-wrap: wrap; border: 0; }
+    button.ov-network-head:hover { background: rgb(var(--gray-100)); }
+    .dark button.ov-network-head:hover { background: rgba(255,255,255,.06); }
+    .ov-network-head .ov-net-stat { font-weight: 400; color: var(--ov-muted); font-size: .8125rem; }
+    .ov-network-head .ov-net-stat.ov-red-txt { color: rgb(var(--danger-600)); font-weight: 600; }
+    .dark .ov-network-head .ov-net-stat.ov-red-txt { color: rgb(var(--danger-400)); }
+    .ov-network-head .ov-net-stat b { font-weight: 600; color: var(--ov-ink); }
+    .ov-network-head .ov-net-chev { margin-left: auto; width: 1rem; height: 1rem; color: var(--ov-muted); transition: transform .15s; }
+    .ov-network-head[aria-expanded="false"] .ov-net-chev { transform: rotate(-90deg); }
+    @media (prefers-reduced-motion: reduce) { .ov-network-head .ov-net-chev { transition: none; } }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 </style>
 @endonce

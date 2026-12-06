@@ -2,7 +2,11 @@
 @php
     $notSent = $d['not_sent_this_week'] ?? [];
     $missed = $d['missed_two_plus'] ?? [];
-    $notSentIds = collect($notSent)->pluck('group_id')->unique()->values()->all();
+    $sentWhen = fn ($b) => \App\Filament\Pages\Oversight\OversightPage::sentWhen($b['reminded_at'] ?? null);
+    // "Remind all not sent": Bacentas with a leader that have not been reminded today.
+    $remindable = collect($notSent)
+        ->filter(fn ($b) => ($b['leader_id'] ?? null) && ! ($sentWhen($b)['today'] ?? false))
+        ->pluck('group_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
 @endphp
 <div class="ov-card">
     <div class="ov-card-head">
@@ -10,8 +14,8 @@
             <button type="button" class="ov-chip" wire:click="setList('not_sent')" aria-pressed="{{ $this->list === 'not_sent' ? 'true' : 'false' }}">Not sent this week <b>{{ count($notSent) }}</b></button>
             <button type="button" class="ov-chip" wire:click="setList('missed')" aria-pressed="{{ $this->list === 'missed' ? 'true' : 'false' }}">Missed 2+ in a row <b>{{ count($missed) }}</b></button>
         </div>
-        @if ($this->list === 'not_sent' && count($notSentIds) > 1)
-            {{ ($this->remindAction)(['groupIds' => $notSentIds]) }}
+        @if ($this->list === 'not_sent' && count($remindable) > 1)
+            {{ ($this->remindAction)(['groupIds' => $remindable]) }}
         @endif
     </div>
 
@@ -21,15 +25,21 @@
                 <thead><tr><th>Bacenta</th><th>Leader</th><th>Service</th><th class="ov-right">Fix</th></tr></thead>
                 <tbody>
                     @foreach ($notSent as $b)
+                        @php $sent = $sentWhen($b); @endphp
                         <tr wire:key="ns-{{ $b['group_id'] }}-{{ $b['service'] }}">
                             <td class="ov-name">{{ $b['name'] }}</td>
-                            <td>@if ($b['leader_name'] ?? null){{ $b['leader_name'] }}@else<span class="ov-red-txt" style="font-weight:600">No leader</span>@endif</td>
+                            <td>
+                                @if ($b['leader_name'] ?? null){{ $b['leader_name'] }}@else<span class="ov-red-txt" style="font-weight:600">No leader</span>@endif
+                                @if ($sent && ! $sent['today'] && ($b['leader_id'] ?? null))<span class="ov-light-why">Last reminded {{ $sent['label'] }}</span>@endif
+                            </td>
                             <td>{{ ($b['service'] ?? '') === 'midweek' ? 'Midweek' : 'Sunday' }}</td>
                             <td class="ov-right">
-                                @if ($b['leader_id'] ?? null)
-                                    {{ ($this->remindAction)(['groupIds' => [$b['group_id']], 'name' => $b['name']]) }}
-                                @else
+                                @if (! ($b['leader_id'] ?? null))
                                     {{ ($this->assignLeaderAction)(['groupId' => $b['group_id'], 'name' => $b['name']]) }}
+                                @elseif ($sent['today'] ?? false)
+                                    <span class="ov-done">@svg('heroicon-m-check', 'ov-done-icon') Reminded {{ $sent['label'] }}</span>
+                                @else
+                                    {{ ($this->remindAction)(['groupIds' => [$b['group_id']], 'name' => $b['name']]) }}
                                 @endif
                             </td>
                         </tr>

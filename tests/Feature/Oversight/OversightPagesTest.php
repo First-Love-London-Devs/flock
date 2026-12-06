@@ -110,6 +110,19 @@ class OversightPagesTest extends TestCase
             ->assertSee('Hamburg');
     }
 
+    public function test_each_network_header_carries_its_own_counts_and_rates(): void
+    {
+        $this->overseer();
+
+        // Germany & Switzerland: Hamburg red, Zurich amber, Berlin green; Sunday 56, 92, 100.
+        Livewire::test(Overview::class)->call('load')
+            ->assertSeeInOrder(['Germany &amp; Switzerland', '3 churches', '1 need fixing', '1 needs a look', 'Sunday', '83%', 'Midweek', '79%'], false)
+            ->assertSee('aria-expanded="true"', false)
+            // A state filter hides churches but the header still counts the whole network.
+            ->call('setShow', 'green')
+            ->assertSeeInOrder(['Germany &amp; Switzerland', '3 churches', '1 need fixing'], false);
+    }
+
     public function test_overview_filters_by_state_and_search(): void
     {
         $this->overseer();
@@ -157,9 +170,25 @@ class OversightPagesTest extends TestCase
         Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
             ->callAction('assignLeader', data: ['leader_id' => 77], arguments: ['groupId' => 501, 'name' => 'Berchem'])
             ->assertHasNoActionErrors()
-            ->assertNotified('Leader assigned.');
+            ->assertNotified('Leader assigned. Login link emailed.');
 
-        $this->assertSame([['assignGroupLeader', [501, 77]]], $this->fixes->calls);
+        // The "send them a login link" tick starts ticked.
+        $this->assertSame([['assignGroupLeader', [501, 77, true]]], $this->fixes->calls);
+    }
+
+    public function test_assign_leader_can_skip_the_login_link(): void
+    {
+        $this->overseer();
+
+        Livewire::withQueryParams(['church' => 104])->test(Church::class)->call('load')
+            ->mountAction('assignLeader', arguments: ['groupId' => 501, 'name' => 'Berchem'])
+            ->assertActionDataSet(['send_login_link' => true])
+            ->assertSee('Send them a login link by email')
+            ->setActionData(['leader_id' => 77, 'send_login_link' => false])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertSame([['assignGroupLeader', [501, 77, false]]], $this->fixes->calls);
     }
 
     public function test_assign_leader_needs_a_leader_picked(): void
@@ -282,6 +311,24 @@ class OversightPagesTest extends TestCase
         $this->assertSame([['sendLoginLink', [11]]], $this->fixes->calls);
     }
 
+    public function test_leaders_tab_shows_when_a_link_went_and_sends_to_all_who_still_need_one(): void
+    {
+        $this->overseer();
+
+        $page = Livewire::withQueryParams(['church' => 101, 'tab' => 'leaders'])->test(Church::class)->call('load')
+            // Efua had one today at 09:40: the time shows instead of the button.
+            ->assertSee('Link sent 09:40')
+            // Nana had one three days ago, so she can have another.
+            ->assertSee('Last link '.now()->subDays(3)->format('j M'))
+            // Kwame, Tobias and Nana; not Efua (today) and not Akosua (no app).
+            ->assertSee('Send login links to all 3')
+            ->assertDontSee('Ask them to install the app');
+
+        $page->callAction('sendLoginLink', arguments: ['leaderIds' => [11, 16, 13]])
+            ->assertNotified('Login links emailed to 3 leaders.');
+        $this->assertSame([['sendLoginLink', [[11, 16, 13]]]], $this->fixes->calls);
+    }
+
     public function test_the_broken_roles_link_opens_the_needs_fixing_tab(): void
     {
         $this->overseer();
@@ -294,7 +341,10 @@ class OversightPagesTest extends TestCase
         $this->overseer();
 
         Livewire::withQueryParams(['church' => 101, 'tab' => 'attendance'])->test(Church::class)->call('load')
-            ->assertSee('Altona')->assertSee('No leader')->assertSee('Remind all not sent')
+            ->assertSee('Altona')->assertSee('No leader')
+            // Altona was reminded today; Steilshoop has no leader; Ottensen counts once for both services.
+            ->assertSee('Reminded 09:12')
+            ->assertSee('Remind all not sent (2)')
             ->call('setList', 'missed')
             ->assertSee('3 weeks')->assertSee('ov-dot-missed', false)->assertSee('ov-dot-none', false);
     }

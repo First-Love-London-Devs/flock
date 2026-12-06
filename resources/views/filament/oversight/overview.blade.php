@@ -55,7 +55,7 @@
                     <div class="ov-chips" role="group" aria-label="Network">
                         <button type="button" class="ov-chip" wire:click="setNetwork(null)" aria-pressed="{{ $this->network === null ? 'true' : 'false' }}">All networks</button>
                         @foreach ($d['networks'] as $n)
-                            <button type="button" class="ov-chip" wire:click="setNetwork({{ (int) $n['id'] }})" aria-pressed="{{ $this->network === (int) $n['id'] ? 'true' : 'false' }}">{{ $n['name'] }}</button>
+                            <button type="button" class="ov-chip" wire:click="setNetwork({{ (int) $n['id'] }})" aria-pressed="{{ $this->network === (int) $n['id'] ? 'true' : 'false' }}">{{ $n['name'] }} @isset($n['churches'])<b>{{ (int) $n['churches'] }}</b>@endisset</button>
                         @endforeach
                     </div>
                     <div class="ov-search">
@@ -72,12 +72,24 @@
                 </div>
 
                 @forelse ($d['groups'] as $group)
-                    <div class="ov-card" wire:key="network-{{ $group['id'] }}">
-                        <div class="ov-network-head">
+                    @php
+                        // The network's own counts come from the report, so they cover all its churches even when a filter hides some.
+                        $net = collect($d['networks'])->firstWhere('id', $group['id']) ?? [];
+                        $netChurches = (int) ($net['churches'] ?? count($group['churches']));
+                        $netRed = (int) ($net['red'] ?? 0);
+                        $netAmber = (int) ($net['amber'] ?? 0);
+                    @endphp
+                    <div class="ov-card" wire:key="network-{{ $group['id'] }}" x-data="{ open: true }">
+                        <button type="button" class="ov-network-head" x-on:click="open = ! open" x-bind:aria-expanded="open ? 'true' : 'false'" aria-expanded="true" aria-controls="ov-net-{{ $group['id'] }}">
                             {{ $group['name'] }}
-                            <span class="ov-muted" style="font-weight:400">{{ count($group['churches']) }} {{ \Illuminate\Support\Str::plural('church', count($group['churches'])) }}</span>
-                        </div>
-                        <div class="ov-table-wrap">
+                            <span class="ov-net-stat">{{ $netChurches }} {{ \Illuminate\Support\Str::plural('church', $netChurches) }}</span>
+                            <span class="ov-net-stat {{ $netRed ? 'ov-red-txt' : '' }}">{{ $netRed }} need fixing</span>
+                            <span class="ov-net-stat">{{ $netAmber }} {{ $netAmber === 1 ? 'needs' : 'need' }} a look</span>
+                            <span class="ov-net-stat">Sunday <b>{{ isset($net['sunday_pct']) ? $net['sunday_pct'].'%' : '–' }}</b></span>
+                            <span class="ov-net-stat">Midweek <b>{{ isset($net['midweek_pct']) ? $net['midweek_pct'].'%' : '–' }}</b></span>
+                            <x-filament::icon icon="heroicon-m-chevron-down" class="ov-net-chev" />
+                        </button>
+                        <div class="ov-table-wrap" id="ov-net-{{ $group['id'] }}" x-show="open">
                             <table class="ov-table" style="table-layout:fixed;min-width:60rem">
                                 <thead>
                                     <tr>

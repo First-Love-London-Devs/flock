@@ -26,6 +26,12 @@ class FakeOversightReport
         109 => ['Berlin', 2, 'green', [], 'green', [], 'green', ['9 of 9 sent'], 100, 100],
     ];
 
+    /** Today at a set time, as the report sends it (ISO 8601). */
+    private static function todayAt(int $h, int $m): string
+    {
+        return now()->setTime($h, $m)->toIso8601String();
+    }
+
     public function overview(): array
     {
         if ($this->empty) {
@@ -53,7 +59,18 @@ class FakeOversightReport
 
         return [
             'totals' => ['churches' => count($churches), 'setup' => $count('setup'), 'leaders' => $count('leaders'), 'attendance' => $count('attendance')],
-            'networks' => collect(self::NETWORKS)->map(fn ($n, $id) => ['id' => $id, 'name' => $n])->values()->all(),
+            'networks' => collect(self::NETWORKS)->map(function ($n, $id) use ($churches) {
+                $mine = collect($churches)->where('network_id', $id);
+
+                return [
+                    'id' => $id, 'name' => $n, 'churches' => $mine->count(),
+                    'red' => $mine->where('worst', 'red')->count(),
+                    'amber' => $mine->where('worst', 'amber')->count(),
+                    'green' => $mine->where('worst', 'green')->count(),
+                    'sunday_pct' => (int) round($mine->avg('attendance.sunday_pct')),
+                    'midweek_pct' => (int) round($mine->avg('attendance.midweek_pct')),
+                ];
+            })->sortBy('name')->values()->all(),
             'churches' => $churches,
         ];
     }
@@ -80,11 +97,16 @@ class FakeOversightReport
     {
         return [
             'no_login' => [
-                ['leader_id' => 11, 'name' => 'Kwame Asante', 'group' => 'Altona'],
-                ['leader_id' => 12, 'name' => 'Efua Mensah', 'group' => 'Barmbek'],
+                ['leader_id' => 11, 'name' => 'Kwame Asante', 'group' => 'Altona', 'login_link_sent_at' => null],
+                // Sent today: shows the time and no button.
+                ['leader_id' => 12, 'name' => 'Efua Mensah', 'group' => 'Barmbek', 'login_link_sent_at' => self::todayAt(9, 40)],
+                ['leader_id' => 16, 'name' => 'Tobias Weber', 'group' => 'Eimsbüttel', 'login_link_sent_at' => null],
             ],
-            'never_logged_in' => [['leader_id' => 13, 'name' => 'Nana Ampofo', 'group' => 'Harburg']],
-            'no_app' => [['leader_id' => 14, 'name' => 'Akosua Frimpong', 'group' => 'Wandsbek']],
+            'never_logged_in' => [
+                // Sent on an earlier day: can be sent again.
+                ['leader_id' => 13, 'name' => 'Nana Ampofo', 'group' => 'Harburg', 'login_link_sent_at' => now()->subDays(3)->setTime(18, 5)->toIso8601String()],
+            ],
+            'no_app' => [['leader_id' => 14, 'name' => 'Akosua Frimpong', 'group' => 'Wandsbek', 'login_link_sent_at' => null]],
             'broken_roles' => 2,
             'groups_without_leader' => [['group_id' => 601, 'name' => 'Steilshoop']],
         ];
@@ -119,10 +141,12 @@ class FakeOversightReport
     {
         return [
             'not_sent_this_week' => [
-                ['group_id' => 701, 'name' => 'Altona', 'leader_id' => 11, 'leader_name' => 'Kwame Asante', 'service' => 'sunday'],
-                ['group_id' => 702, 'name' => 'Barmbek', 'leader_id' => 12, 'leader_name' => 'Efua Mensah', 'service' => 'sunday'],
-                ['group_id' => 601, 'name' => 'Steilshoop', 'leader_id' => null, 'leader_name' => null, 'service' => 'sunday'],
-                ['group_id' => 703, 'name' => 'Ottensen', 'leader_id' => 15, 'leader_name' => 'Lukas Schmidt', 'service' => 'midweek'],
+                // Reminded today: shows the time and no button.
+                ['group_id' => 701, 'name' => 'Altona', 'leader_id' => 11, 'leader_name' => 'Kwame Asante', 'service' => 'sunday', 'reminded_at' => self::todayAt(9, 12)],
+                ['group_id' => 702, 'name' => 'Barmbek', 'leader_id' => 12, 'leader_name' => 'Efua Mensah', 'service' => 'sunday', 'reminded_at' => null],
+                ['group_id' => 601, 'name' => 'Steilshoop', 'leader_id' => null, 'leader_name' => null, 'service' => 'sunday', 'reminded_at' => null],
+                ['group_id' => 703, 'name' => 'Ottensen', 'leader_id' => 15, 'leader_name' => 'Lukas Schmidt', 'service' => 'sunday', 'reminded_at' => null],
+                ['group_id' => 703, 'name' => 'Ottensen', 'leader_id' => 15, 'leader_name' => 'Lukas Schmidt', 'service' => 'midweek', 'reminded_at' => null],
             ],
             'missed_two_plus' => [
                 ['group_id' => 701, 'name' => 'Altona', 'leader_id' => 11, 'leader_name' => 'Kwame Asante', 'weeks_missed' => 3, 'dots' => ['sent', 'sent', 'sent', 'missed', 'missed', 'missed']],

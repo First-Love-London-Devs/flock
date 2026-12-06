@@ -21,18 +21,19 @@ class FakeOversightActions
         }
     }
 
-    public function assignGroupLeader(int $groupId, int $leaderId): string
+    public function assignGroupLeader(int $groupId, int $leaderId, bool $sendLoginLink = false): string
     {
-        $this->record(__FUNCTION__, func_get_args());
+        $this->record(__FUNCTION__, [$groupId, $leaderId, $sendLoginLink]);
 
-        return 'Leader assigned.';
+        return 'Leader assigned.'.($sendLoginLink ? ' Login link emailed.' : '');
     }
 
-    public function sendLoginLink(int $leaderId): string
+    /** @param  int|list<int>  $leaderIds */
+    public function sendLoginLink(int|array $leaderIds): string
     {
         $this->record(__FUNCTION__, func_get_args());
 
-        return 'Login link sent.';
+        return is_array($leaderIds) ? 'Login links emailed to '.count($leaderIds).' leaders.' : 'Login link sent.';
     }
 
     public function updateSchedule(int $groupId, array $schedule): string

@@ -6,6 +6,10 @@
     ];
     $rows = collect($lists)->flatMap(fn ($meta, $key) => collect($d[$key] ?? [])->map(fn ($l) => [...$l, 'problem' => $key]));
     $shown = $this->who === 'all' ? $rows : $rows->where('problem', $this->who);
+    $sentWhen = fn ($l) => \App\Filament\Pages\Oversight\OversightPage::sentWhen($l['login_link_sent_at'] ?? null);
+    // "Send login links to all": everyone with no login or never logged in who has not had a link today.
+    $linkable = $rows->filter(fn ($l) => $lists[$l['problem']][3] && ! ($sentWhen($l)['today'] ?? false))
+        ->pluck('leader_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
     $broken = (int) ($d['broken_roles'] ?? 0);
     $noLeader = $d['groups_without_leader'] ?? [];
 @endphp
@@ -33,7 +37,10 @@
     <div class="ov-card">
         <div class="ov-card-head">
             <h3>Leaders to follow up</h3>
-            <div class="ov-chips" role="group" aria-label="Show">
+            @if (count($linkable) > 1)
+                {{ ($this->sendLoginLinkAction)(['leaderIds' => $linkable]) }}
+            @endif
+            <div class="ov-chips" role="group" aria-label="Show" style="width:100%">
                 <button type="button" class="ov-chip" wire:click="setWho('all')" aria-pressed="{{ $this->who === 'all' ? 'true' : 'false' }}">All <b>{{ $rows->count() }}</b></button>
                 @foreach ($lists as $key => [$label])
                     <button type="button" class="ov-chip" wire:click="setWho('{{ $key }}')" aria-pressed="{{ $this->who === $key ? 'true' : 'false' }}">{{ $label }} <b>{{ count($d[$key] ?? []) }}</b></button>
@@ -48,12 +55,18 @@
                         <tr wire:key="leader-{{ $l['problem'] }}-{{ $l['leader_id'] }}">
                             <td class="ov-name">{{ $l['name'] }}</td>
                             <td>{{ $l['group'] ?? '–' }}</td>
-                            <td><span class="ov-pill {{ $lists[$l['problem']][1] }}">{{ $lists[$l['problem']][0] }}</span></td>
+                            @php $sent = $sentWhen($l); @endphp
+                            <td>
+                                <span class="ov-pill {{ $lists[$l['problem']][1] }}">{{ $lists[$l['problem']][0] }}</span>
+                                @if ($sent && ! $sent['today'])<span class="ov-light-why">Last link {{ $sent['label'] }}</span>@endif
+                            </td>
                             <td class="ov-right">
-                                @if ($lists[$l['problem']][3])
-                                    {{ ($this->sendLoginLinkAction)(['leaderId' => $l['leader_id'], 'name' => $l['name']]) }}
+                                @if (! $lists[$l['problem']][3])
+                                    {{-- No app: only the leader can install it, so no button. --}}
+                                @elseif ($sent['today'] ?? false)
+                                    <span class="ov-done">@svg('heroicon-m-check', 'ov-done-icon') Link sent {{ $sent['label'] }}</span>
                                 @else
-                                    <span class="ov-sub">Ask them to install the app</span>
+                                    {{ ($this->sendLoginLinkAction)(['leaderId' => $l['leader_id'], 'name' => $l['name']]) }}
                                 @endif
                             </td>
                         </tr>
