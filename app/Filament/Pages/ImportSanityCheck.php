@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HiddenFromOverseers;
+
 use App\Services\MemberImportSanityChecker;
 use App\Support\MemberImportFileParser;
 use Filament\Forms;
@@ -15,6 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ImportSanityCheck extends Page implements HasForms
 {
+    use HiddenFromOverseers;
     use InteractsWithForms;
 
     protected static ?string $navigationIcon = 'heroicon-o-clipboard-document-check';

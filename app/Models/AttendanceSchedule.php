@@ -20,6 +20,23 @@ class AttendanceSchedule extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * What one schedule row must look like, wherever it is entered from.
+     * Times are the church's local time, "HH:MM". $prefix nests them, e.g.
+     * "schedule.*." to validate a list of rows.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rules(string $prefix = ''): array
+    {
+        return [
+            $prefix.'day_of_week' => ['required', 'integer', 'between:0,6'],
+            $prefix.'start_time' => ['required', 'date_format:H:i'],
+            $prefix.'end_time' => ['required', 'date_format:H:i', 'after:'.$prefix.'start_time'],
+            $prefix.'role_definition_id' => ['required', 'integer', 'exists:role_definitions,id,deleted_at,NULL,is_active,1'],
+        ];
+    }
+
     public function streamGroup(): BelongsTo
     {
         return $this->belongsTo(Group::class, 'stream_group_id');

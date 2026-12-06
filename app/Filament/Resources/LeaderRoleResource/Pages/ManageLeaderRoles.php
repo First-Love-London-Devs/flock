@@ -26,6 +26,11 @@ class ManageLeaderRoles extends ManageRecords
             return null;
         }
 
+        // An Overseer cannot open the Leaders page the link goes to.
+        if (\App\Models\User::currentIsOverseer()) {
+            return $count === 1 ? '1 leader has no role yet.' : "{$count} leaders have no role yet.";
+        }
+
         $url = e(LeaderResource::getUrl('index', ['tableFilters' => ['no_role' => ['isActive' => true]]]));
         $text = $count === 1 ? '1 leader has no role yet.' : "{$count} leaders have no role yet.";
 

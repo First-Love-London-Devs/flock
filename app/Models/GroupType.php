@@ -37,6 +37,21 @@ class GroupType extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * The group-type ids that ARE Bacentas on this tenant: types that track
+     * attendance, minus the Sonta/ministry ones. Not a fixed slug, because
+     * tenants name the type differently ("cell-group", "bacenta"). Shared by
+     * the app's admin section and the Oversight report.
+     *
+     * @return array<int, int>
+     */
+    public static function bacentaTypeIds(): array
+    {
+        return static::where('tracks_attendance', true)->get(['id', 'slug'])
+            ->reject(fn ($t) => preg_match('/sonta|ministry/i', (string) $t->slug))
+            ->pluck('id')->map(fn ($v) => (int) $v)->values()->all();
+    }
+
     public const IN_USE = "Groups or roles still use this type, so it can't be deleted.";
 
     protected static function booted(): void

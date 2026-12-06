@@ -95,5 +95,35 @@ class User extends Authenticatable implements FilamentUser
         'password' => 'hashed',
         'is_super_admin' => 'boolean',
         'scope_group_id' => 'integer',
+        'is_overseer' => 'boolean',
     ];
+
+    /*
+     * is_overseer is deliberately not fillable: it is only ever switched by
+     * the flock:overseer command, never by a form or a mass update.
+     */
+
+    /** True when this login is an Overseer (see App\Services\Oversight). */
+    public function isOverseer(): bool
+    {
+        return (bool) $this->is_overseer;
+    }
+
+    /** Whether the panel user for this request is an Overseer. */
+    public static function currentIsOverseer(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof self && $user->isOverseer();
+    }
+
+    /**
+     * The group-wide admin: unconfined and not an Overseer. Pages that only
+     * the top admin may use (settings, role types, imports) check this rather
+     * than "unscoped", because an Overseer is unscoped too.
+     */
+    public static function currentIsFullAdmin(): bool
+    {
+        return static::currentScopeIds() === null && ! static::currentIsOverseer();
+    }
 }

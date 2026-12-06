@@ -91,27 +91,49 @@ class LeaderRoleResource extends Resource
         return $found;
     }
 
-    /** A country admin can see a church-wide role but not change or remove it. */
+    /**
+     * Roles an Overseer may never hand out, change or take back, on top of
+     * the church-wide ones: making someone an admin is not theirs to do.
+     */
+    public const OVERSEER_WITHHELD_SLUGS = ['admin'];
+
+    /**
+     * Country admins and Overseers handle group roles only. Church-wide ones
+     * (top level, or groupless like benmp-admin) stay with the group-wide admin.
+     */
+    protected static function groupRolesOnly(): bool
+    {
+        return User::currentScopeIds() !== null || User::currentIsOverseer();
+    }
+
+    /** A country admin or Overseer can see a church-wide role but not change or remove it. */
     public static function canManage(Model $record): bool
     {
-        return User::currentScopeIds() === null || ! $record->roleDefinition?->isChurchWide();
+        $type = $record->roleDefinition;
+
+        if (User::currentIsOverseer() && in_array($type?->slug, self::OVERSEER_WITHHELD_SLUGS, true)) {
+            return false;
+        }
+
+        return ! static::groupRolesOnly() || ! $type?->isChurchWide();
     }
 
     public static function canEdit(Model $record): bool
     {
-        return static::canManage($record);
+        return static::canManage($record) && parent::canEdit($record);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return static::canManage($record);
+        return static::canManage($record) && parent::canDelete($record);
     }
 
     /** The role types the signed-in admin may hand out. */
     public static function grantableRoles(): Builder
     {
         return RoleDefinition::query()->active()
-            ->when(User::currentScopeIds() !== null, fn (Builder $q) => $q->whereNot(fn (Builder $n) => $n->churchWide()))
+            ->when(static::groupRolesOnly(), fn (Builder $q) => $q->whereNot(fn (Builder $n) => $n->churchWide()))
+            ->when(User::currentIsOverseer(), fn (Builder $q) => $q->whereNotIn('slug', self::OVERSEER_WITHHELD_SLUGS))
             ->orderByDesc('permission_level')
             ->orderBy('name');
     }

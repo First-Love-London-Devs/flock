@@ -7,10 +7,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class LeaderRole extends Model
 {
-    use HasFactory, Trashable;
+    use HasFactory, LogsActivity, Trashable;
 
     protected $fillable = [
         'leader_id', 'role_definition_id', 'group_id',
@@ -22,6 +24,17 @@ class LeaderRole extends Model
         'assigned_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
+
+    /**
+     * Who gave, changed or took back a role, and when. Roles hand out access,
+     * and Overseers change them, so every change is on record.
+     */
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['leader_id', 'role_definition_id', 'group_id', 'is_active'])
+            ->logOnlyDirty();
+    }
 
     public function leader(): BelongsTo
     {
