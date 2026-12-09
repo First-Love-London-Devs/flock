@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\MemberPhotoController;
 use App\Http\Controllers\Api\NonMemberController;
 use App\Http\Controllers\Api\PushNotificationController;
+use App\Http\Controllers\Api\SafeguardingConcernController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\UnderstandingCampaignController;
 use App\Http\Controllers\Web\AdminPasswordController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Web\AttendanceCounterController;
 use App\Http\Controllers\Web\BenmpRegistrationController;
 use App\Http\Controllers\Web\CampRegistrationController;
 use App\Http\Controllers\Web\LeaderPasswordController;
+use App\Http\Controllers\Web\SafeguardingConcernWebController;
 use App\Http\Controllers\Web\WelcomeFormController;
 use App\Http\Middleware\BenmpFeedToken;
 use App\Http\Middleware\CheckRole;
@@ -126,6 +128,21 @@ Route::middleware([
     Route::get('/benmp/export', [BenmpRegistrationController::class, 'export'])
         ->middleware('throttle:20,1')
         ->name('benmp.export');
+});
+
+// Safeguarding concern report as a public web link (no app, no sign-in), per
+// church, 404 until the church has a Safeguarding Lead. No session, cookies or
+// CSRF: nothing a visitor types is ever held outside the encrypted PDF. The
+// form carries its own signed, timed token and a honeypot instead.
+Route::middleware([
+    InitializeTenancyByDomain::class,
+    PreventAccessFromCentralDomains::class,
+    \Illuminate\Routing\Middleware\SubstituteBindings::class,
+])->group(function () {
+    Route::get('/safeguarding/report', [SafeguardingConcernWebController::class, 'show'])
+        ->middleware('throttle:60,1')->name('safeguarding.web.show');
+    Route::post('/safeguarding/report', [SafeguardingConcernWebController::class, 'store'])
+        ->middleware('throttle:safeguarding-web')->name('safeguarding.web.store');
 });
 
 Route::middleware([
@@ -266,6 +283,17 @@ Route::middleware([
         Route::prefix('benmp')->middleware([CheckRole::class.':benmp-admin,super-admin'])->group(function () {
             Route::get('responses', [BenmpController::class, 'index']);
             Route::get('export-link', [BenmpController::class, 'exportLink'])->middleware('throttle:20,1');
+        });
+
+        // Safeguarding concern reports: any leader may send one once the church
+        // has a Safeguarding Lead; only the lead lists, opens or deletes them
+        // (checked in the controller, not by role).
+        Route::prefix('safeguarding')->group(function () {
+            Route::get('access', [SafeguardingConcernController::class, 'access']);
+            Route::post('reports', [SafeguardingConcernController::class, 'store'])->middleware('throttle:10,1');
+            Route::get('reports', [SafeguardingConcernController::class, 'index']);
+            Route::get('reports/{id}/pdf', [SafeguardingConcernController::class, 'pdf'])->whereNumber('id')->middleware('throttle:60,1');
+            Route::delete('reports/{id}', [SafeguardingConcernController::class, 'destroy'])->whereNumber('id');
         });
 
         Route::prefix('understanding-campaigns')->middleware([CheckRole::class.':understanding-campaign'])->group(function () {
