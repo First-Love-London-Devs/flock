@@ -28,6 +28,18 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
+        // The public safeguarding concern link, capped per address. The daily
+        // cap per church is counted in the controller, only for requests that
+        // pass the bot and form checks, so empty requests cannot use it up.
+        RateLimiter::for('safeguarding-web', function (Request $request) {
+            $blocked = fn () => \App\Http\Controllers\Web\SafeguardingConcernWebController::blocked();
+
+            return [
+                Limit::perMinute(3)->by('sg-web-min|'.$request->ip())->response($blocked),
+                Limit::perHour(6)->by('sg-web-hour|'.$request->ip())->response($blocked),
+            ];
+        });
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')
