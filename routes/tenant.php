@@ -164,6 +164,7 @@ Route::middleware([
     // Protected routes
     Route::middleware(['auth:sanctum', InitializeLeaderScope::class])->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/auth/me', [AuthController::class, 'me']);
 
         // Group Types — reads for any authenticated leader; writes admin-only.
         Route::apiResource('group-types', GroupTypeController::class)->only(['index', 'show']);

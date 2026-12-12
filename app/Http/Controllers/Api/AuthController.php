@@ -35,9 +35,28 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'leader' => $leader->load('member', 'leaderRoles.roleDefinition', 'leaderRoles.group.groupType'),
+            'leader' => $this->withRoles($leader),
             'token' => $token,
         ]);
+    }
+
+    /**
+     * The signed-in leader again, in the same shape as login. The app keeps
+     * what login gave it, so without this a group renamed, moved or deleted
+     * after someone signed in stayed on their phone as it was, and a role
+     * given to them later never appeared until they signed out and back in.
+     */
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'leader' => $this->withRoles($request->user()),
+        ]);
+    }
+
+    private function withRoles(Leader $leader): Leader
+    {
+        return $leader->load('member', 'leaderRoles.roleDefinition', 'leaderRoles.group.groupType');
     }
 
     public function logout(Request $request): JsonResponse
