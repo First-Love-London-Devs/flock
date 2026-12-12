@@ -119,9 +119,8 @@ class SafeguardingConcernWebLinkTest extends TestCase
         $this->assertSame([], $res->headers->getCookies());
 
         $this->assertSame(1, SafeguardingConcernReport::count());
-        $files = Storage::disk('local')->allFiles('safeguarding-reports');
-        $this->assertCount(1, $files);
-        $raw = Storage::disk('local')->get($files[0]);
+        $this->assertSame([], Storage::disk('local')->allFiles(), 'nothing on disk');
+        $raw = (string) DB::table('safeguarding_concern_reports')->value('encrypted_pdf');
         $this->assertStringNotContainsString('Walrus', $raw);
         $this->assertStringStartsWith('%PDF', Crypt::decryptString($raw));
         $this->assertSame([], Storage::disk('public')->allFiles());

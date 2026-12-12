@@ -9,16 +9,14 @@ use App\Support\Safeguarding\ConcernReportAccess;
 use App\Support\Safeguarding\ConcernReportSubmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The safeguarding concern report, the same as Poimen's.
  *
- * The answers go straight into an encrypted PDF on private storage. Nothing
- * else keeps them: no database column, no log line, no copy for the person who
- * sent it. The Safeguarding Lead is told a report has arrived, and nothing about what is in it.
+ * The answers go straight into a PDF, kept encrypted with the app key in the
+ * report's row. Nothing else keeps them: no plain-text column, no log line, no
+ * copy for the person who sent it. The Safeguarding Lead is told a report has arrived, and nothing about what is in it.
  */
 class SafeguardingConcernController extends Controller
 {
@@ -58,6 +56,7 @@ class SafeguardingConcernController extends Controller
         }
 
         $reports = SafeguardingConcernReport::query()
+            ->select(SafeguardingConcernReport::LIST_COLUMNS)
             ->orderByDesc('received_at')
             ->orderByDesc('id')
             ->get()
@@ -77,13 +76,12 @@ class SafeguardingConcernController extends Controller
         }
 
         $report = SafeguardingConcernReport::find($id);
-        $disk = Storage::disk(config('safeguarding.report_disk'));
 
-        if (! $report || ! $disk->exists($report->file_path)) {
+        if (! $report || $report->getRawOriginal('encrypted_pdf') === null) {
             return response()->json(['success' => false, 'message' => 'Report not found'], 404);
         }
 
-        $bytes = Crypt::decryptString($disk->get($report->file_path));
+        $bytes = $report->pdf();
 
         if ($report->opened_at === null) {
             $report->forceFill(['opened_at' => now()])->save();
@@ -104,12 +102,11 @@ class SafeguardingConcernController extends Controller
             return $denied;
         }
 
-        $report = SafeguardingConcernReport::find($id);
+        $report = SafeguardingConcernReport::query()->select(SafeguardingConcernReport::LIST_COLUMNS)->find($id);
         if (! $report) {
             return response()->json(['success' => false, 'message' => 'Report not found'], 404);
         }
 
-        Storage::disk(config('safeguarding.report_disk'))->delete($report->file_path);
         $report->delete();
 
         return response()->json(['success' => true]);

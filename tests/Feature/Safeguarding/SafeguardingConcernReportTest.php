@@ -21,8 +21,8 @@ use Tests\TestCase;
 /**
  * The safeguarding concern report in the Flock app, the same as Poimen's.
  * What has to hold: any leader can send one once the church has a
- * Safeguarding Lead; the answers end up only in an encrypted PDF on private
- * storage; only the lead can list, open or delete reports and only the lead
+ * Safeguarding Lead; the answers end up only in a PDF kept encrypted with the
+ * app key in the report's database row (no files on disk); only the lead can list, open or delete reports and only the lead
  * is told, with no case details in the push.
  */
 class SafeguardingConcernReportTest extends TestCase
@@ -72,15 +72,14 @@ class SafeguardingConcernReportTest extends TestCase
         ], $overrides);
     }
 
-    private function storedPdf(): string
+    private function storedRaw(): string
     {
-        $files = Storage::disk('local')->allFiles('safeguarding-reports');
-        $this->assertCount(1, $files);
+        $this->assertSame(1, SafeguardingConcernReport::count());
 
-        return Crypt::decryptString(Storage::disk('local')->get($files[0]));
+        return (string) DB::table('safeguarding_concern_reports')->value('encrypted_pdf');
     }
 
-    public function test_a_leader_sends_a_report_and_only_an_encrypted_pdf_keeps_it(): void
+    public function test_a_leader_sends_a_report_and_only_an_encrypted_pdf_in_the_database_keeps_it(): void
     {
         $lead = $this->makeLead();
         $leader = Leader::factory()->create(['is_active' => true]);
@@ -101,10 +100,13 @@ class SafeguardingConcernReportTest extends TestCase
         $response->assertCreated()->assertJson(['success' => true]);
         $this->assertStringNotContainsString('Testville', $response->getContent());
 
-        $raw = Storage::disk('local')->get(Storage::disk('local')->allFiles('safeguarding-reports')[0]);
+        $raw = $this->storedRaw();
         $this->assertStringNotContainsString('%PDF', $raw, 'stored encrypted');
-        $this->assertStringStartsWith('%PDF', $this->storedPdf());
+        $this->assertStringStartsWith('%PDF', Crypt::decryptString($raw), 'encrypted with the app key');
+        $this->assertStringStartsWith('%PDF', SafeguardingConcernReport::first()->pdf());
+        $this->assertSame([], Storage::disk('local')->allFiles(), 'nothing on disk');
         $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->assertArrayNotHasKey('encrypted_pdf', SafeguardingConcernReport::first()->toArray());
 
         // No answer anywhere in the database.
         $this->assertSame(1, SafeguardingConcernReport::count());
@@ -224,7 +226,7 @@ class SafeguardingConcernReportTest extends TestCase
         Sanctum::actingAs($lead);
         $list = $this->getJson('/api/v1/safeguarding/reports')->assertOk();
         $list->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.opened_at', null);
-        $this->assertArrayNotHasKey('file_path', $list->json('data.0'));
+        $this->assertSame(['id', 'received_at', 'opened_at'], array_keys($list->json('data.0')));
 
         $pdf = $this->get("/api/v1/safeguarding/reports/{$id}/pdf");
         $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -234,18 +236,20 @@ class SafeguardingConcernReportTest extends TestCase
 
         $this->deleteJson("/api/v1/safeguarding/reports/{$id}")->assertOk();
         $this->assertSame(0, SafeguardingConcernReport::count());
-        $this->assertSame([], Storage::disk('local')->allFiles('safeguarding-reports'));
+        $this->assertSame(0, DB::table('safeguarding_concern_reports')->count(), 'the report itself is gone');
+        $this->get("/api/v1/safeguarding/reports/{$id}/pdf")->assertNotFound();
     }
 
     public function test_a_failed_render_logs_no_answers_and_keeps_nothing(): void
     {
         Log::spy();
         $this->makeLead();
-        config(['safeguarding.report_disk' => 'does-not-exist']);
+        SafeguardingConcernReport::saving(fn () => throw new \RuntimeException('Zebra-Quartz-7731'));
         Sanctum::actingAs(Leader::factory()->create(['is_active' => true]));
 
         $this->postJson('/api/v1/safeguarding/reports', $this->answers())->assertStatus(500);
         $this->assertSame(0, SafeguardingConcernReport::count());
+        $this->assertSame([], Storage::disk('local')->allFiles());
         Log::shouldHaveReceived('error')->withArgs(
             fn ($message, $context = []) => ! str_contains($message.json_encode($context), 'Zebra-Quartz')
         )->once();
