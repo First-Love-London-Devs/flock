@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  * It ends exactly where the app form does: an encrypted PDF only the Safeguarding Lead can
  * open, and a push with no details. The page has no session, no cookies, no
  * third-party anything, and nothing a visitor can read back. Answers never
- * reach the database, the session or a log line.
+ * reach the database unencrypted, the session or a log line.
  */
 class SafeguardingConcernWebController extends Controller
 {
