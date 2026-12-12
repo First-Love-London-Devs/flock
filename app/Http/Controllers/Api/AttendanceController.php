@@ -42,7 +42,7 @@ class AttendanceController extends Controller
         }
 
         $existing = AttendanceSummary::where('group_id', $validated['group_id'])
-            ->where('date', $validated['date'])
+            ->whereDate('date', $validated['date'])
             ->first();
 
         if ($existing) {
@@ -70,7 +70,7 @@ class AttendanceController extends Controller
             // Race: another submit landed between the pre-check and our insert.
             if (($e->errorInfo[1] ?? null) === 1062) {
                 $raced = AttendanceSummary::where('group_id', $validated['group_id'])
-                    ->where('date', $validated['date'])
+                    ->whereDate('date', $validated['date'])
                     ->first();
                 return response()->json([
                     'success' => false,
@@ -107,6 +107,9 @@ class AttendanceController extends Controller
         $summary = AttendanceSummary::findOrFail($summaryId);
         if (!$this->scope->canAccessGroup($summary->group_id)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized for this group.'], 403);
+        }
+        if (!$this->scope->canChangeRegister($summary)) {
+            return $this->sentByTheirLeader($summary);
         }
 
         $validated = $request->validate([
@@ -160,6 +163,9 @@ class AttendanceController extends Controller
         if (!$this->scope->canAccessGroup($summary->group_id)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized for this group.'], 403);
         }
+        if (!$this->scope->canChangeRegister($summary)) {
+            return $this->sentByTheirLeader($summary);
+        }
 
         try {
             $this->attendanceService->deleteAttendance($summaryId);
@@ -192,6 +198,11 @@ class AttendanceController extends Controller
             if (!$this->scope->canAccessGroup($summary->group_id)) {
                 return response()->json(['success' => false, 'message' => 'Unauthorized for this group.'], 403);
             }
+
+            // Who sent it, by name, and whether this person may change it, so
+            // the app can say "Sent by Ian" and leave out Change when not.
+            $summary->setAttribute('sent_by', $this->senderName($summary));
+            $summary->setAttribute('can_change', $this->scope->canChangeRegister($summary));
 
             return response()->json([
                 'success' => true,
@@ -254,5 +265,27 @@ class AttendanceController extends Controller
                 'message' => 'Failed to fetch defaulters.',
             ], 500);
         }
+    }
+
+    protected function senderName(AttendanceSummary $summary): ?string
+    {
+        $member = $summary->submittedBy?->member;
+        $name = trim(($member?->first_name ?? '').' '.($member?->last_name ?? ''));
+
+        return $name !== '' ? $name : ($summary->submittedBy?->username ?: null);
+    }
+
+    /** 403 for a register the group's own leader sent: only they can change it. */
+    protected function sentByTheirLeader(AttendanceSummary $summary): JsonResponse
+    {
+        $summary->loadMissing('submittedBy.member', 'group');
+        $who = $this->senderName($summary) ?? 'Their leader';
+        $group = $summary->group?->name ?? 'this group';
+
+        return response()->json([
+            'success' => false,
+            'message' => "{$who} has already sent {$group}'s register for this day, so only they can change it.",
+            'sent_by' => $this->senderName($summary),
+        ], 403);
     }
 }
